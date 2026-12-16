@@ -64,6 +64,7 @@
     border-top:1px solid var(--border); scroll-margin-top:20px;
   }
   h2:first-of-type{ border-top:none; margin-top:1.4em; }
+  h3{ font-size:1.05rem; margin:2em 0 .5em; scroll-margin-top:20px; }
   h1 + hr{ border:none; border-top:1px solid var(--border); margin:18px 0 30px; }
 
   p{ margin:1em 0; }
@@ -133,11 +134,12 @@
     <li><a href="#s2">2. O mapa mental: as pastas que importam</a></li>
     <li><a href="#s3">3. Como um teste nasce e roda</a></li>
     <li><a href="#s4">4. As duas trilhas: Web e API</a></li>
-    <li><a href="#s5">5. Como pedir uma execução</a></li>
-    <li><a href="#s6">6. Onde ver o resultado</a></li>
-    <li><a href="#s7">7. Como o serviço se governa</a></li>
-    <li><a href="#s8">8. Fundamentos da arquitetura</a></li>
-    <li><a href="#s9">9. Glossário</a></li>
+    <li><a href="#s5">5. As Skills: quem conduz cada etapa</a></li>
+    <li><a href="#s6">6. Como pedir uma execução</a></li>
+    <li><a href="#s7">7. Onde ver o resultado</a></li>
+    <li><a href="#s8">8. Como o serviço se governa</a></li>
+    <li><a href="#s9">9. Fundamentos da arquitetura</a></li>
+    <li><a href="#s10">10. Glossário</a></li>
   </ol>
 </nav>
 
@@ -184,16 +186,17 @@ em termos de negócio:</p>
   </tr>
 </table>
 
-<p>Tudo o mais (<code><a href="../playwright.config.ts">playwright.config.ts</a></code>,
+<p>Tudo o mais (<code><a href="../playwright.config.ts">playwright.config.ts</a></code>, <code>config/</code>,
 <code><a href="../.features-gen/">.features-gen/</a></code>, <code>node_modules/</code>,
 <code><a href="../package.json">package.json</a></code>) é
 infraestrutura de suporte — necessária, mas não é onde a intenção de negócio é expressa nem
-onde o resultado é lido.</p>
+onde o resultado é lido. A pasta <code><a href="../.claude/skills/">.claude/skills/</a></code> também é de suporte: guarda os procedimentos
+que o Claude segue em cada etapa (ver <a href="#s5">seção 5</a>).</p>
 
 <h2 id="s3">3. Como um teste nasce e roda</h2>
 
 <div class="flow">
-  <div class="step"><strong>Plano de testes</strong><span>(opcional)</span><span><code>casos-de-teste/</code></span></div>
+  <div class="step"><strong>Plano de testes</strong><span>(opcional)</span><span><code>planos-de-teste/</code></span></div>
   <div class="arrow"><span class="glyph">→</span><span>vira cenário</span></div>
   <div class="step"><strong>Cenário em português</strong><span><code>features/*.feature</code></span></div>
   <div class="arrow"><span class="glyph">→</span><span>bddgen traduz</span></div>
@@ -214,13 +217,19 @@ onde o resultado é lido.</p>
     plano em <code><a href="../planos-de-teste/">planos-de-teste/</a></code>, produzido pela Skill
     <code><a href="../.claude/skills/playwright-test-planning/">playwright-test-planning</a></code>.</li>
   <li>A partir do Plano de Teste ou a partir de solicitação do usuário contendo os cenarios/casos de teste, cada teste é escrito (ou ajustado) em um arquivo <code>.feature</code>, em português, com
-    <code>Dado</code> / <code>Quando</code> / <code>Então</code>.</li>
+    <code>Dado</code> / <code>Quando</code> / <code>Então</code>. Quando é preciso conhecer a página ou o endpoint antes de escrever
+    o step, as Skills de exploração (<code><a href="../.claude/skills/playwright-ui-exploration/">playwright-ui-exploration</a></code> e
+    <code><a href="../.claude/skills/playwright-api-exploration/">playwright-api-exploration</a></code>) fazem esse reconhecimento.</li>
   <li>O <code>bddgen</code> traduz esse português para um teste técnico executável, guardado em
     <code><a href="../.features-gen/">.features-gen/</a></code> — uma pasta gerada automaticamente, nunca editada à mão.</li>
-  <li>O Playwright executa esse teste, contra o site ou serviço alvo.</li>
+  <li>O Playwright executa esse teste, contra o site ou serviço alvo, conduzido pela Skill
+    <code><a href="../.claude/skills/run-playwright-tests/">run-playwright-tests</a></code>.</li>
   <li>Cada execução grava seus relatórios e evidências em uma pasta própria, nomeada com a data
     e hora exatas (<code>reports/2026-09-04_11-10-37/</code>, por exemplo) — a execução anterior nunca é
     apagada ou sobrescrita.</li>
+  <li>Por fim, e somente quando o usuário pede, a Skill
+    <code><a href="../.claude/skills/git-repository-update/">git-repository-update</a></code> leva o trabalho
+    para o GitHub (branch, commit, push e Pull Request).</li>
 </ol>
 
 <h2 id="s4">4. As duas trilhas: Web e API</h2>
@@ -244,6 +253,11 @@ onde o resultado é lido.</p>
     <td>Código <code><a href="../steps/api/">steps/api/**/*.ts</a></code></td>
   </tr>
   <tr>
+    <td>Como é explorada</td>
+    <td>Skill <code>playwright-ui-exploration</code></td>
+    <td>Skill <code>playwright-api-exploration</code></td>
+  </tr>
+  <tr>
     <td>Precisa de navegador?</td>
     <td>Sim — chromium (default), firefox ou webkit sob pedido</td>
     <td>Não</td>
@@ -251,12 +265,118 @@ onde o resultado é lido.</p>
 </table>
 
 <p>As duas trilhas são compiladas e executadas de forma independente, para que um ajuste em uma
-nunca interfira na outra. A cobertura completa de cada uma está detalhada na próxima seção.</p>
+nunca interfira na outra. As Skills que atendem cada trilha estão descritas na próxima seção.</p>
 
-<h2 id="s5">5. Como pedir uma execução</h2>
+<h2 id="s5">5. As Skills: quem conduz cada etapa</h2>
+<p>Cada etapa do caminho descrito na <a href="#s3">seção 3</a> tem uma Skill — um procedimento passo a passo que o
+Claude segue ao receber o pedido. São cinco, na ordem em que entram no fluxo:</p>
+
+<div class="flow">
+  <div class="step"><strong>Planejar</strong><span><code>playwright-test-planning</code></span></div>
+  <div class="arrow"><span class="glyph">→</span></div>
+  <div class="step"><strong>Explorar</strong><span><code>playwright-ui-exploration</code></span><span><code>playwright-api-exploration</code></span></div>
+  <div class="arrow"><span class="glyph">→</span></div>
+  <div class="step"><strong>Implementar</strong><span><code>features/</code> e <code>steps/</code></span><span>(CLAUDE.md + Diretrizes)</span></div>
+  <div class="arrow"><span class="glyph">→</span></div>
+  <div class="step"><strong>Executar</strong><span><code>run-playwright-tests</code></span></div>
+  <div class="arrow"><span class="glyph">→</span><span>só sob pedido</span></div>
+  <div class="step"><strong>Publicar</strong><span><code>git-repository-update</code></span></div>
+</div>
+
+<table>
+  <tr><th>Skill</th><th>Etapa</th><th>Quando age</th><th>O que entrega</th></tr>
+  <tr>
+    <td><code><a href="../.claude/skills/playwright-test-planning/">playwright-test-planning</a></code></td>
+    <td>Planejar</td>
+    <td>Quando o cenário ainda não está definido e é preciso identificar a cobertura a partir de uma funcionalidade ou requisito</td>
+    <td>Plano de testes em <code>planos-de-teste/</code></td>
+  </tr>
+  <tr>
+    <td><code><a href="../.claude/skills/playwright-ui-exploration/">playwright-ui-exploration</a></code></td>
+    <td>Explorar (Web)</td>
+    <td>Antes de escrever ou ajustar um step Web; ou, a pedido, para depurar ao vivo um cenário que falhou</td>
+    <td>Conhecimento da página e locators para o step</td>
+  </tr>
+  <tr>
+    <td><code><a href="../.claude/skills/playwright-api-exploration/">playwright-api-exploration</a></code></td>
+    <td>Explorar (API)</td>
+    <td>Antes de escrever ou ajustar um step de API</td>
+    <td>Conhecimento do endpoint (status, corpo, autenticação) para o step</td>
+  </tr>
+  <tr>
+    <td><code><a href="../.claude/skills/run-playwright-tests/">run-playwright-tests</a></code></td>
+    <td>Executar</td>
+    <td>Quando se pede a suíte inteira, uma tag ou um cenário</td>
+    <td>Resultado (pass/fail/skip) e a pasta de evidências em <code>reports/</code></td>
+  </tr>
+  <tr>
+    <td><code><a href="../.claude/skills/git-repository-update/">git-repository-update</a></code></td>
+    <td>Publicar</td>
+    <td>Somente quando o usuário pede explicitamente a atualização do repositório</td>
+    <td>Branch, commit, push e Pull Request no GitHub</td>
+  </tr>
+</table>
+
+<h3>5.1 <code>playwright-test-planning</code> — Planejar</h3>
+<p>Só planeja: não cria <code>.feature</code> nem <code>steps</code>, e não executa nada. Antes de começar, confirma de onde
+vêm as regras de negócio — descritas no próprio pedido, em um documento anexado ou em uma exploração
+pedida explicitamente — e, se nenhuma estiver clara, pergunta.</p>
+<ul>
+  <li><strong>Como pensa:</strong> busca o menor conjunto de casos que dê cobertura adequada, priorizado por risco.
+    Cada caso tem um único objetivo e um resultado verificável. Não inventa requisito: lacunas viram
+    pendência. Reaproveita planos e implementações que já existem e escolhe apenas as técnicas
+    pertinentes (partição de equivalência, valor limite, tabela de decisão, transição de estados, testes negativos etc).</li>
+  <li><strong>O que entrega:</strong> <code>planos-de-teste/&lt;web|api|hibrido&gt;/&lt;funcionalidade&gt;.md</code>, com a tabela de casos
+    (<code>CT-NN</code>, requisito, regra, risco, prioridade), a Matriz de Rastreabilidade de Requisitos, os cenários
+    em BDD (todos com Dado, Quando e Então) e as pendências, quando houver. O plano não leva tags nem detalhe técnico.</li>
+</ul>
+
+<h3>5.2 <code>playwright-ui-exploration</code> — Explorar a trilha Web</h3>
+<p>Usa o <code>playwright-cli</code> para abrir a página, localizar elementos, inspecionar a estrutura e gerar
+locators antes de escrever um step — preferindo buscas pontuais a snapshots grandes, e fechando
+o navegador ao final.</p>
+<ul>
+  <li><strong>Depuração ao vivo:</strong> anexar-se a uma execução pausada para ver o estado real da página só
+    acontece a pedido explícito — nunca porque um teste falhou.</li>
+  <li><strong>Referências sob demanda:</strong> atributos de elementos, sessões de navegador, cookies/localStorage e tracing.</li>
+</ul>
+
+<h3>5.3 <code>playwright-api-exploration</code> — Explorar a trilha API</h3>
+<p>Usa o <code>curl</code> para testar o endpoint antes do step: faz a requisição com os headers e o corpo
+necessários, confere status e resposta e varia os parâmetros até confirmar o comportamento esperado
+pelo cenário.</p>
+<ul>
+  <li><strong>Do curl para o step:</strong> o status vira a validação do código de retorno, o corpo vira a
+    comparação da resposta, e a autenticação reaproveita o helper já existente.</li>
+  <li><strong>Segredos fora do código:</strong> qualquer variável de ambiente nova é registrada no <code>.env.example</code>, nunca com valor real.</li>
+</ul>
+
+<h3>5.4 <code>run-playwright-tests</code> — Executar</h3>
+<p>Roda a suíte inteira, uma tag ou um cenário. Pedido Web sem navegador indicado roda em <code>chromium</code>,
+sem perguntar; só pergunta quando o pedido sugere mais de um navegador. Executa apenas o que foi
+pedido e mantém o relatório HTML configurado.</p>
+<ul>
+  <li><strong>Como reporta:</strong> contagem de <code>passed</code>, <code>failed</code> e <code>skipped</code> e o nome dos cenários que falharam — não o log bruto. Um <code>skipped</code> nunca entra na contagem de falhas.</li>
+  <li><strong>Falha da aplicação:</strong> faz parte do resultado. O Claude não reexecuta nem investiga por conta própria.</li>
+  <li><strong>Defeito técnico do teste</strong> (locator ambíguo, step com lógica errada): o Claude corrige, apaga a pasta
+    de relatório da execução inválida em <code>reports/</code> e executa de novo.</li>
+</ul>
+
+<h3>5.5 <code>git-repository-update</code> — Publicar</h3>
+<p>Só age quando o usuário pede explicitamente ("atualizar o repositório", "subir para o GitHub",
+"commitar e criar PR"); nunca ao final de uma implementação ou execução. Antes de qualquer ação, pede
+confirmação e a Descrição que será usada no commit e no Pull Request.</p>
+<ul>
+  <li><strong>Fluxo:</strong> cria uma branch nova (<code>atualizacao/&lt;descrição&gt;-&lt;data-hora&gt;</code>) a partir da <code>main</code> atualizada,
+    inclui os arquivos por nome, faz um único commit, envia para o GitHub e abre o Pull Request.</li>
+  <li><strong>Salvaguardas:</strong> não há nada a fazer se não houver alterações; nunca usa <code>--force</code> nem <code>--no-verify</code>;
+    nunca commita direto na <code>main</code> nem reaproveita uma branch anterior. Se o Pull Request não puder ser aberto, a branch e o push já feitos são mantidos e o usuário é avisado.</li>
+</ul>
+
+<h2 id="s6">6. Como pedir uma execução</h2>
 <p>O pedido é feito em linguagem natural ao Claude — por exemplo, "rode os cenários CT01 e CT02 do Plano X" ou
 "rode toda a suite de testes X". Um pedido Web que não especifica navegador roda em <code>chromium</code> por
-padrão. Por trás, isso vira um comando Playwright equivalente a:</p>
+padrão. O ambiente também pode ser pedido ("rode em hml"); sem indicação, vale o <code>.env</code> padrão e o Claude informa qual foi usado. Por trás, a Skill <code>run-playwright-tests</code> transforma o pedido em um comando Playwright equivalente a:</p>
 
 <pre><code>npx bddgen
 npx playwright test --project=chromium --grep "@ferias"</code></pre>
@@ -269,7 +389,7 @@ npx playwright test --project=chromium --grep "@ferias"</code></pre>
   <li><strong>Tudo</strong> — quando nenhum recorte é pedido, roda a suíte inteira.</li>
 </ul>
 
-<h2 id="s6">6. Onde ver o resultado</h2>
+<h2 id="s7">7. Onde ver o resultado</h2>
 <p>Cada execução real grava um relatório em <code>reports/&lt;data-hora&gt;/playwright/index.html</code> — inclui o
 passo a passo de cada cenário (<code>Dado</code>/<code>Quando</code>/<code>Então</code>), o diff de qualquer asserção que tenha
 falhado, e trace/vídeo/screenshot de qualquer passo que tenha falhado.</p>
@@ -278,11 +398,11 @@ falhado, e trace/vídeo/screenshot de qualquer passo que tenha falhado.</p>
 configurado para não acumular evidência desnecessária em execuções bem-sucedidas.</p>
 
 <p>Um cenário também pode aparecer como <code>skipped</code> em vez de <code>passed</code>/<code>failed</code>. Isso acontece
-quando um <code>Dado</code> depende de um registro de massa pré-existente (por exemplo, um produto com
-desconto ou sem estoque) e esse registro não é encontrado no ambiente no momento da execução —
+quando um <code>Dado</code> depende de um registro de massa pré-existente ou criado por ele (por exemplo, um produto com
+desconto ou sem estoque) e esse registro não é obtido no momento da execução —
 o relatório registra o motivo.</p>
 
-<h2 id="s7">7. Como o serviço se governa</h2>
+<h2 id="s8">8. Como o serviço se governa</h2>
 <p>As regras que orientam como o Claude Code trabalha neste projeto apresenta-se em três níveis, cada uma
 com uma função diferente:</p>
 
@@ -292,30 +412,35 @@ com uma função diferente:</p>
     repositório, entre outras).</li>
   <li>Skills (<code><a href="../.claude/skills/">.claude/skills/</a></code>) — o procedimento passo a passo para uma tarefa específica:
     planejar os cenários de teste, rodar a suíte, explorar uma página antes de escrever um step,
-    explorar um endpoint de API, atualizar o repositório no GitHub.</li>
+    explorar um endpoint de API, atualizar o repositório no GitHub (ver <a href="#s5">seção 5</a>).</li>
   <li>Diretrizes (<code><a href="DIRETRIZES_AUTOMACAO_PLAYWRIGHT_BDD_CLAUDE.md">docs/DIRETRIZES_AUTOMACAO_PLAYWRIGHT_BDD_CLAUDE.md</a></code>) — o detalhamento
     técnico consultado apenas quando as regras e a Skill não bastam.</li>
 </ol>
 
 <p>Cada regra existe em um único desses lugares — não há duplicação entre elas.</p>
 
-<h2 id="s8">8. Fundamentos da arquitetura</h2>
+<h2 id="s9">9. Fundamentos da arquitetura</h2>
 <ul>
   <li><strong>Superfície de edição realmente estreita.</strong> No dia a dia, só é necessário mexer em
     arquivos <code>.feature</code>, em português — o resto é infraestrutura que o usuário funcional não
     precisa tocar.</li>
   <li><strong>Governança madura e sem duplicação</strong>, nos três níveis descritos acima.</li>
+  <li><strong>Uma Skill para cada etapa.</strong> Planejar, explorar, executar e publicar têm procedimentos próprios
+    e independentes; cada um é acionado só quando o pedido corresponde à sua etapa.</li>
+  <li><strong>Ações sensíveis só sob pedido explícito.</strong> Atualizar o repositório no GitHub, depurar ao vivo uma
+    falha e reexecutar um teste que falhou por causa da aplicação não acontecem por iniciativa do Claude —
+    dependem de pedido ou confirmação do usuário.</li>
   <li><strong>Evidência por execução, sem sobrescrita.</strong> Cada execução tem sua própria pasta com
     timestamp; nada se perde entre uma execução e a próxima.</li>
   <li><strong>Um único relatório, sem redundância.</strong> Um só formato para manter, sem dúvida sobre qual é
     a fonte de verdade.</li>
+  <li><strong>Cenários independentes.</strong> Cada cenário obtém a sua massa no <code>Dado</code> e nunca usa o resultado de outro; isso permite rodar qualquer cenário sozinho ou em paralelo.</li>
   <li><strong>Falha real e impedimento de execução não se confundem.</strong> Quando uma pré-condição de massa
     não é encontrada, o cenário é marcado como <code>skipped</code>, com o motivo registrado — nunca como
     <code>failed</code> por uma exceção não tratada. Isso mantém o relatório confiável: um <code>failed</code> sempre
     aponta um comportamento real da aplicação que divergiu do esperado.</li>
   <li><strong>Trilhas Web e API isoladas.</strong> Evita que aja falhas e confusão de tratamento.</li>
-  <li><strong>Segredos fora do código.</strong> As credenciais da trilha de API (<code>API_BASE_URL</code>,
-    <code>API_AUTH_TOKEN</code>, <code>API_AUTH_USERNAME</code>, <code>API_AUTH_PASSWORD</code>) vêm de variáveis de ambiente; o
+  <li><strong>Ambientes e segredos fora do código.</strong> A URL de cada aplicação (<code>&lt;APP&gt;_BASE_URL</code>) e as credenciais (<code>&lt;APP&gt;_AUTH_*</code>, conforme o modelo de autenticação da API) vêm de variáveis de ambiente; o ambiente é escolhido por <code>TEST_ENV</code> (<code>.env.&lt;TEST_ENV&gt;</code>). O
     repositório traz apenas um <code><a href="../.env.example">.env.example</a></code> como modelo, nunca valores reais — o <code>.env</code> com as
     credenciais de verdade fica fora do controle de versão. Se uma variável obrigatória estiver
     ausente, a execução para com uma mensagem clara, nunca um erro técnico genérico.</li>
@@ -326,18 +451,22 @@ com uma função diferente:</p>
     a quantidade justificar.</li>
 </ul>
 
-<h2 id="s9">9. Glossário</h2>
+<h2 id="s10">10. Glossário</h2>
 <table>
   <tr><th>Termo</th><th>Significado</th></tr>
   <tr><td>Gherkin</td><td>A linguagem estruturada usada para escrever cenários com <code>Dado</code>/<code>Quando</code>/<code>Então</code>.</td></tr>
   <tr><td>Cenário</td><td>Um caso de teste completo, escrito em português em um arquivo <code>.feature</code>.</td></tr>
   <tr><td>Step</td><td>A implementação (em TypeScript) de uma frase do cenário.</td></tr>
+  <tr><td>Skill</td><td>Um procedimento passo a passo, guardado em <code>.claude/skills/</code>, que o Claude segue para uma tarefa específica (planejar, explorar, executar, publicar).</td></tr>
+  <tr><td>Matriz de Rastreabilidade</td><td>Tabela do plano de testes que liga cada requisito aos casos que o cobrem, mostrando que nada ficou sem cobertura.</td></tr>
   <tr><td>Tag</td><td>Uma etiqueta (<code>@ferias</code>, <code>@rescisao</code>) usada para agrupar e selecionar cenários.</td></tr>
   <tr><td>Trilha</td><td>Um agrupamento independente de execução — hoje, Web ou API.</td></tr>
   <tr><td><code>bddgen</code></td><td>Ferramenta que traduz os arquivos <code>.feature</code> em testes executáveis pelo Playwright.</td></tr>
   <tr><td>Trace</td><td>Um registro detalhado passo a passo de uma execução, usado para investigar uma falha.</td></tr>
   <tr><td>Fixture</td><td>Um recurso preparado e isolado para um teste (por exemplo, o estado de uma chamada de API dentro de um cenário).</td></tr>
   <tr><td>Project</td><td>Um agrupamento de configuração no Playwright (por exemplo, <code>chromium</code> ou <code>api</code>).</td></tr>
+  <tr><td>Aplicação</td><td>O sistema sob teste (por exemplo, 4Devs, Produtos, Reservas), com URL e credenciais próprias.</td></tr>
+  <tr><td>Ambiente</td><td>Onde a aplicação roda (dev, hml, prod...), escolhido por <code>TEST_ENV</code>.</td></tr>
   <tr><td><code>skipped</code></td><td>Resultado de um cenário que não pôde ser executado por faltar uma pré-condição de massa (não por falha de comportamento da aplicação); o motivo fica registrado no relatório.</td></tr>
 </table>
 

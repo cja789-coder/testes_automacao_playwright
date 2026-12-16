@@ -10,20 +10,22 @@ allowed-tools: Bash(curl:*)
 
 1. Descubra o endpoint e o método (GET/POST/...) a partir da documentação da API ou do requisito
    do cenário.
-2. Faça a requisição com `curl`, incluindo headers relevantes (`-H "Authorization: Bearer
+2. Identifique como a API autentica (token fixo ou login por credenciais — Diretrizes §11) e explore com o modelo correspondente.
+3. Faça a requisição com `curl`, incluindo headers relevantes (`-H "Authorization: Bearer
    <token>"`, `-H "Content-Type: application/json"`) e, se houver corpo, `-d '<json>'`.
-3. Inspecione status (`curl -i` mostra os headers de resposta, incluindo o status) e corpo
+4. Inspecione status (`curl -i` mostra os headers de resposta, incluindo o status) e corpo
    (formate com `| jq` se disponível, ou leia o JSON bruto).
-4. Repita variando parâmetros/corpo até confirmar o comportamento esperado pelo cenário (sucesso,
+5. Repita variando parâmetros/corpo até confirmar o comportamento esperado pelo cenário (sucesso,
    erro de validação, não autorizado, etc.).
-5. Anote no `.env.example` qualquer nova variável de ambiente necessária (`API_BASE_URL`, tokens
-   etc.) — nunca hardcode valores reais.
+6. Anote no `.env.example` qualquer nova variável de ambiente necessária (`<APP>_BASE_URL`, credenciais
+   etc.) — nunca hardcode valores reais. A URL da API vem de `<APP>_BASE_URL` do ambiente em uso (Diretrizes §7).
 
 ## Comandos essenciais
 
 - requisição simples: `curl -s <url>`
 - com status e headers: `curl -si <url>`
-- autenticado: `curl -si -H "Authorization: Bearer $API_AUTH_TOKEN" <url>`
+- autenticado, token fixo: `curl -si -H "Authorization: Bearer $<APP>_AUTH_TOKEN" <url>`
+- autenticado, login por credenciais: obtenha o token (`curl -s -X POST -H "Content-Type: application/json" -d '{"username":"…","password":"…"}' <url>/auth`) e envie-o como a API exige (por exemplo, `-H "Cookie: token=<token>"`)
 - POST com corpo JSON: `curl -si -X POST -H "Content-Type: application/json" -d '{"campo":"valor"}' <url>`
 - formatando JSON: `curl -s <url> | jq` (se `jq` não estiver disponível, leia o JSON bruto)
 
@@ -33,9 +35,8 @@ O resultado da exploração alimenta o step em `steps/api/*.steps.ts`:
 
 - status esperado → `expect(apiState.response!.status()).toBe(<status>)` (Diretrizes §5/§11);
 - corpo esperado → `toEqual`/`toContain`/matchers assimétricos do `expect`, conforme Diretrizes §5;
-- autenticação → reutilize `authHeaders()` de `steps/api/support/api-client.ts`, não repita a
-  lógica de header inline;
-- nova variável de ambiente obrigatória → `requireEnv('NOME')` em `api-client.ts`, documentada em
+- autenticação → conforme o modelo identificado (Diretrizes §11): reutilize o helper existente em `steps/api/support/` ou, se não houver para esse modelo, crie-o ali; não repita a lógica de autenticação inline em cada step;
+- nova variável de ambiente obrigatória → `requireEnv('NOME')` importado de `config/ambiente.ts`, documentada em
   `.env.example`.
 
 ## Referência

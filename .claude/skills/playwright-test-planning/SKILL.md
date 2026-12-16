@@ -19,7 +19,7 @@ Esta Skill cobre exclusivamente o **planejamento** de testes: identificar a cobe
 - Quando o requisito enumerar o conjunto completo de opções de um campo de escolha (combo/select, lista, rádio, checkbox), tratar como dois comportamentos distintos, não redundantes entre si: a composição exata do conjunto de opções disponíveis, e a seleção funcional de cada opção não padrão. Testar a seleção de uma opção não comprova que o conjunto disponível está correto e completo.
 - Considerar casos positivos e negativos quando houver risco ou regra que justifique sua existência.
 - Não inventar requisito, regra, comportamento ou resultado esperado não sustentado pela base de teste. Quando faltar informação, registre a lacuna na coluna "Observação/Pendência" do caso relacionado (ou em "Pendências", quando não for específica a um critério/teste) em vez de supor.
-- Resultado esperado não totalmente claro, mas definível de forma genérica: quando a base de teste evidenciar uma condição real (um limite, um estado, um fluxo) mas não especificar o resultado esperado para ela, não omita o caso — crie-o com um resultado esperado definido de forma genérica (ex.: "o comportamento observado é registrado"), em vez de só apontar a lacuna em "Observação/Pendência". Só registre como pendência (sem criar o caso) quando nem um resultado genérico for sustentável pela base de teste.
+- Resultado esperado não definido pela base de teste: quando a documentação não define o resultado esperado, não crie cenário com resultado esperado genérico nem que apenas registre um comportamento esperado (deduzido). Inclua a lacuna em "Pendências", no formato de um caso de teste: informe o `Dado` e o `Quando` com o detalhe do que seria testado e, no `Então`, explique o que falta ser definido. Quando o resultado esperado for definido só em parte (há uma verificação que decorre do requisito e outra que a documentação não define), separe em dois casos: o primeiro, efetivo, com a parte verificável, entra em "Cenários de Teste"; o segundo, com a parte indefinida, entra em "Pendências".
 
 ## Base de teste
 
@@ -69,9 +69,9 @@ Selecione somente a(s) técnica(s) pertinente(s) à característica do problema 
 
 ## Critérios de qualidade e rejeição
 
-Um caso é adequado quando possui objetivo específico e delimitado, valida um comportamento real, tem resultado esperado verificável, e está relacionado a um requisito, regra ou risco relevante. Num caso de resultado esperado genérico (ver "Princípios"), "verificável" significa que a observação foi feita e o comportamento real foi registrado — não que um valor específico foi assertado.
+Um caso é adequado quando possui objetivo específico e delimitado, valida um comportamento real, tem resultado esperado verificável, e está relacionado a um requisito, regra ou risco relevante.
 
-**Especificidade**: cada caso deve ter um único objetivo claro e delimitado. Não agrupe objetivos independentes no mesmo caso — por exemplo, "cadastrar, alterar, consultar e excluir cliente" não é um caso, são pelo menos quatro. Prefira casos independentes para cada comportamento verificável; um caso pode ter múltiplas etapas (Dado/E) apenas quando forem necessárias para atingir esse único objetivo.
+**Especificidade**: cada caso deve ter um único objetivo claro e delimitado. Não agrupe objetivos independentes no mesmo caso — por exemplo, "cadastrar, alterar, consultar e excluir cliente" não é um caso, são pelo menos quatro. Prefira casos independentes para cada comportamento verificável; um caso pode ter múltiplas etapas (Dado/E) apenas quando forem necessárias para atingir esse único objetivo. Os casos não se encadeiam: cada um, quando necessário, obtém a própria massa no `Dado` (`CLAUDE.md`, Regra 11). Não proponha jornada ponta a ponta nem encadeamento de casos, salvo determinação expressa do usuário.
 
 Não crie ou mantenha um caso quando: não houver comportamento relevante a validar; ele duplicar outro caso; variar apenas dados sem alterar o comportamento; não houver resultado esperado verificável; depender de regra inventada; ou existir apenas para aumentar a quantidade de casos.
 
@@ -81,7 +81,7 @@ Obrigatória em todo plano, logo após os Cenários de Teste. Agrupe os casos pe
 
 ## Observação/Pendência
 
-A coluna "Observação/Pendência", ao final dos Cenários de Teste, registra na própria linha do caso qualquer pendência, dúvida ou lacuna específica daquele critério ou caso — cobrindo, para esses casos, a necessidade que antes só a seção "Pendências" atendia. Deixe a coluna vazia (ou "—") quando o caso não tiver observação. A seção "Pendências" ao final do documento continua existindo, mas apenas para lacunas que não sejam específicas de um critério/teste (por exemplo, uma dependência de ambiente ou configuração que afete o plano como um todo) — nesse caso, ela não é atribuível a uma única linha da tabela.
+A coluna "Observação/Pendência", ao final dos Cenários de Teste, registra na própria linha do caso qualquer pendência, dúvida ou lacuna específica daquele critério ou caso — cobrindo, para esses casos, a necessidade que antes só a seção "Pendências" atendia. Deixe a coluna vazia (ou "—") quando o caso não tiver observação. A seção "Pendências" ao final do documento continua existindo, mas apenas para lacunas que não sejam específicas de um critério/teste (por exemplo, uma dependência de ambiente ou configuração que afete o plano como um todo) — nesse caso, ela não é atribuível a uma única linha da tabela. Os casos sem resultado esperado definido (ver "Princípios") não entram em "Cenários de Teste" nem na Matriz de Rastreabilidade; ficam só em "Pendências", no formato descrito no template.
 
 ## Template do documento
 
@@ -113,7 +113,12 @@ Quando ...
 Então ...
 
 ## Pendências
-- <lacuna de informação, premissa ou dependência identificada durante a análise, quando houver>
+- <lacuna geral que não é específica de um caso, quando houver>
+
+### PEND-01 — <nome do caso não criado>
+Dado ...
+Quando ...
+Então <o que falta ser definido pelo responsável para que o cenário possa ser criado>
 ```
 
 Escreva o BDD em pt-BR, com frases naturais e orientadas ao negócio, no mesmo estilo já usado nos arquivos `.feature` do projeto (`Dado`, `Quando`, `Então`, complementados por `E`/`Mas` quando melhorarem a leitura — ver Diretrizes §4). Todo cenário exige os três passos; quando não houver precondição de dado ou estado externo, expresse no `Dado` a premissa mínima real do caso (ex.: ausência de um registro, contexto ou intenção do ator) — nunca um `Dado` de preenchimento sem relação com o caso. Não inclua detalhe técnico de implementação (seletores, endpoints, nomes de step) — isso cabe à etapa de implementação. Não inclua tags (`@tag`) no plano — atribuí-las é decisão da etapa de implementação, apenas quando fornecidas ou solicitadas (Diretrizes §9). Não inclua a seção "Pendências" quando não houver nenhuma lacuna a registrar.

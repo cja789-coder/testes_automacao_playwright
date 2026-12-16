@@ -18,7 +18,7 @@ Qualquer alteração funcional no cenário exige autorização expressa do usuá
 
 Amplie a estrutura somente quando a responsabilidade necessária ainda não estiver atendida pelos componentes existentes.
 
-Utilize código TypeScript auxiliar (helpers, fixtures, Page Object Model) somente quando os steps inline em `steps/*.ts` não atenderem adequadamente à necessidade. Hoje o projeto não possui essas camadas — tudo está inline em `steps/*.ts` — e a introdução delas deve ser uma decisão deliberada, não uma mudança incidental feita ao lado de outra tarefa.
+Utilize código TypeScript auxiliar (helpers, fixtures, Page Object Model) somente quando os steps inline em `steps/*.ts` não atenderem adequadamente à necessidade. Hoje o projeto não possui essas camadas — tudo está inline em `steps/*.ts` — e a introdução delas deve ser uma decisão deliberada, não uma mudança incidental feita ao lado de outra tarefa. A única exceção deliberada é `config/ambiente.ts`, que concentra a leitura de variáveis de ambiente e as URLs das aplicações (§7).
 
 Este projeto usa `@playwright/cli` (skill `playwright-ui-exploration`) para exploração de páginas, não o servidor MCP do Playwright (`@playwright/mcp`) — decisão de arquitetura, não ausência de necessidade.
 
@@ -60,7 +60,7 @@ A validação deve comprovar explicitamente o resultado solicitado pelo cenário
 
 ## 6. Independência e isolamento
 
-Cada cenário deve ser executável de forma independente, iniciar em estado conhecido e produzir o mesmo resultado sem depender da ordem da suíte.
+Cada cenário deve ser executável de forma independente, iniciar em estado conhecido e produzir o mesmo resultado sem depender da ordem da suíte. Nenhum cenário usa dado, identificador ou resultado produzido por outro: a massa necessária é obtida no próprio `Dado` (Regra 11 do `CLAUDE.md`; §13).
 
 Não compartilhe estado (página, contexto, dados) entre cenários.
 
@@ -70,7 +70,9 @@ Realize limpeza de dados quando ela fizer parte da necessidade funcional ou téc
 
 Separe configurações de ambiente da lógica dos testes.
 
-Mantenha a URL base (`use.baseURL`) e demais configurações variáveis em `playwright.config.ts` ou em variáveis de ambiente, conforme a arquitetura existente.
+A URL de cada aplicação testada é uma variável de ambiente obrigatória `<APP>_BASE_URL` (ex.: `FOURDEVS_BASE_URL`), lida por `urlDe(app, caminho)` de `config/ambiente.ts`. Nunca escreva URL de aplicação no código dos steps nem em `playwright.config.ts`; os steps usam caminhos relativos à aplicação. Aplicação nova: registre-a em `config/ambiente.ts` e no `.env.example`.
+
+O ambiente (dev, hml, prod...) é escolhido por `TEST_ENV`, definido no sistema, não em arquivo — por exemplo, `npx cross-env TEST_ENV=hml npm test` (funciona também no Windows). Com `TEST_ENV`, carrega-se `.env.<TEST_ENV>` e depois `.env`; sem ele, só `.env`. Precedência: variáveis do sistema (CI) > `.env.<TEST_ENV>` > `.env`. Os arquivos `.env.*` não são versionados; só `.env.example` é. Ao informar o resultado de uma execução, diga qual ambiente foi usado; nunca presuma produção.
 
 Quando uma variável de ambiente necessária não estiver disponível, informe qual variável está ausente e interrompa a execução que depende dela.
 
@@ -120,9 +122,11 @@ Testes de API reaproveitam sem alteração todas as seções acima que não depe
 
 Use o fixture nativo `request` (`APIRequestContext`) do Playwright Test — não adicione axios, supertest ou clientes HTTP equivalentes. `request` já cobre headers, corpo JSON, autenticação via header e status/corpo da resposta, e é instrumentado pelo mesmo executor oficial (Regra 3).
 
-`features/api/**/*.feature` ↔ `steps/api/**/*.steps.ts`, mesma relação 1:1 da trilha Web (§2). `steps/api/support/` concentra código auxiliar compartilhado por múltiplos steps de API (leitura de variáveis de ambiente, headers de autenticação, fixture de estado por cenário) — justificado pela mesma exceção do §2, não uma segunda camada de abstração paralela. Cenários em que um `Quando` precisa repassar a resposta para um `Então` do mesmo cenário usam um fixture de teste dedicado (ver `steps/api/support/api-client.ts`), nunca uma variável de módulo — o estado não pode vazar entre cenários (§6).
+`features/api/**/*.feature` ↔ `steps/api/**/*.steps.ts`, mesma relação 1:1 da trilha Web (§2). `steps/api/support/` concentra código auxiliar compartilhado por múltiplos steps de API (headers de autenticação, fixture de estado por cenário) — justificado pela mesma exceção do §2, não uma segunda camada de abstração paralela. Cenários em que um `Quando` precisa repassar a resposta para um `Então` do mesmo cenário usam um fixture de teste dedicado (ver `steps/api/support/api-client.ts`), nunca uma variável de módulo — o estado não pode vazar entre cenários (§6).
 
-Nomes canônicos de variável de ambiente: `API_BASE_URL` (obrigatória para qualquer cenário de API) e `API_AUTH_TOKEN` (obrigatória apenas nos steps que chamam `authHeaders()`). Segue o mecanismo de §7: variável ausente interrompe, com mensagem clara, só a execução que depende dela. Localmente essas variáveis podem vir de um `.env` (não versionado — ver `.env.example`), carregado via `dotenv` em `playwright.config.ts`; no CI são fornecidas pelo próprio ambiente de execução.
+Nomes canônicos de variável de ambiente da API de reservas: `RESERVAS_BASE_URL` (obrigatória para qualquer cenário de API) e as credenciais do modelo de autenticação em uso (parágrafo seguinte), obrigatórias apenas nos steps que as consomem. Segue o mecanismo de §7: variável ausente interrompe, com mensagem clara, só a execução que depende dela. Localmente essas variáveis podem vir de um `.env` ou `.env.<TEST_ENV>` (não versionados — ver `.env.example`), carregados por `config/ambiente.ts`; no CI são fornecidas pelo próprio ambiente de execução.
+
+A autenticação segue o modelo que a API exige — confirme na documentação ou por exploração, sem presumir. Token fixo: `<APP>_AUTH_TOKEN` enviado no header (por exemplo, `Authorization: Bearer`), via `authHeaders(app)` em `steps/api/support/api-client.ts`. Login por credenciais: `<APP>_AUTH_USERNAME` e `<APP>_AUTH_PASSWORD` (lidos por `credencial(app, ...)`) obtêm um token a cada cenário (por exemplo, `POST /auth`), enviado como a API pedir (header, cookie etc.). Projetos com várias APIs podem usar os dois modelos. Registre no `.env.example` as variáveis do modelo usado.
 
 Sem lib de schema validation (zod/ajv/joi) por padrão — siga §5 (`toBe`/`toEqual`/`toContain`/comparação numérica) para status code e corpo da resposta; os matchers assimétricos do `expect` (`objectContaining`, `arrayContaining`, `stringContaining`) cobrem checagens parciais de JSON sem dependência nova. Introduza uma lib de schema validation só se o usuário pedir contract testing explicitamente — decisão deliberada, como em §2.
 
@@ -142,7 +146,7 @@ Regra 10 do `CLAUDE.md`. Um `Dado` que verifica a existência de um registro pr�
 
 playwright-bdd/Playwright tratam qualquer exceção não tratada em qualquer step — inclusive no `Dado` — como falha do cenário por padrão; é uma simplificação do executor, não um veredito sobre a causa raiz. Por isso, num `Dado` que depende de massa pré-existente, verifique a condição sem deixar uma exceção estourar e use `testInfo.skip(condição, motivo)` (fixture `$testInfo`, exposta pelo playwright-bdd) em vez de `expect`/`throw`. O cenário aparece como `skipped`, com o motivo registrado, não como `failed` (exemplo em `steps/visao_geral_produtos.steps.ts`, função `condicaoAtendida`).
 
-Prefira eliminar a dependência na raiz — o `Dado` deveria criar a massa necessária (API, seed, fixture) em vez de procurar um registro que "por acaso" atenda à condição. Use `testInfo.skip` quando depender de dado pré-existente for inevitável, como na trilha Web deste projeto contra um catálogo de terceiros sem canal de criação de massa.
+O `Dado` que prepara massa verifica primeiro se ela já existe e atende à condição; se não, cria (API, seed, fixture) quando houver canal para isso — se não houver, `testInfo.skip` (Regra 10), como na trilha Web deste projeto contra um catálogo de terceiros sem canal de criação de massa. Reutilizar o registro existente só é seguro quando o cenário apenas o lê; cenário que altera ou consome o registro (alterar, excluir) cria o seu, para não afetar outros cenários nem dados de terceiros. Verificar ou criar é preparação de contexto, não teste: não tem asserção própria, e a falha nessa preparação é `skipped`, nunca `throw`. A leitura de configuração (URL, credenciais — §7) fica fora do `try` da preparação: variável ausente é erro de configuração e falha com mensagem clara; só a falha de rede ou da aplicação é impedimento.
 
 ## 14. Planejamento de testes
 

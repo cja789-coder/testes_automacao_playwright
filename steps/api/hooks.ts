@@ -1,8 +1,2 @@
-import { createBdd } from 'playwright-bdd';
-import { test, requireEnv } from './support/api-client';
-
-const { Before } = createBdd(test);
-
-Before(async () => {
-  requireEnv('API_BASE_URL');
-});
+// Sem hooks na trilha de API. A configuração ausente (URL, credenciais) é detectada onde é usada,
+// fora dos `try/catch` de preparação de massa (Diretrizes §13). Este arquivo pode ser removido.

@@ -21,6 +21,7 @@ Comandos não cobertos aqui: `playwright-cli --help [comando]`.
 
 ## Fluxo de exploração
 
+0. Abra a URL da aplicação a partir da variável do ambiente em uso (`<APP>_BASE_URL`, ver `.env.example`; com `TEST_ENV`, a do `.env.<TEST_ENV>`), nunca uma URL copiada do código ou do navegador.
 1. Prefira `find` quando souber o texto ou elemento procurado; `snapshot` só quando precisar da
    estrutura, sempre com `--depth` limitado.
 2. Use `--raw` quando somente o valor retornado for necessário.

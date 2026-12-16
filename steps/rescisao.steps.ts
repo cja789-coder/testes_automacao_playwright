@@ -1,10 +1,11 @@
 import { createBdd } from 'playwright-bdd';
 import { expect } from '@playwright/test';
+import { urlDe } from '../config/ambiente';
 
 const { Given, When, Then } = createBdd();
 
 Given('que estou na página de cálculo de rescisão de contrato', async ({ page }) => {
-  await page.goto('https://www.4devs.com.br/rescisao_contrato', { waitUntil: 'domcontentloaded' });
+  await page.goto(urlDe('fourdevs', '/rescisao_contrato'), { waitUntil: 'domcontentloaded' });
 });
 
 Then('a página deve conter o campo {string}', async ({ page }, fieldName: string) => {

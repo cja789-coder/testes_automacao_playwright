@@ -1,14 +1,15 @@
 import { createBdd } from 'playwright-bdd';
 import { expect } from '@playwright/test';
+import { urlDe } from '../config/ambiente';
 
 const { Given, When, Then } = createBdd();
 
 Given('que estou na página inicial do 4Devs', async ({ page }) => {
-  await page.goto('https://www.4devs.com.br', { waitUntil: 'domcontentloaded' });
+  await page.goto(urlDe('fourdevs'), { waitUntil: 'domcontentloaded' });
 });
 
 Given('que estou na página de cálculo de férias', async ({ page }) => {
-  await page.goto('https://www.4devs.com.br/calculo_de_ferias', { waitUntil: 'domcontentloaded' });
+  await page.goto(urlDe('fourdevs', '/calculo_de_ferias'), { waitUntil: 'domcontentloaded' });
 });
 
 // Fidelidade (Diretrizes §3): clica no link presente na página atual, nada além disso. O

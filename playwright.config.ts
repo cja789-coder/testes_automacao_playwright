@@ -1,6 +1,8 @@
-import 'dotenv/config';
 import { defineConfig, devices } from '@playwright/test';
 import { defineBddConfig, defineBddProject } from 'playwright-bdd';
+import { AMBIENTE, carregarAmbiente, urlsConfiguradas } from './config/ambiente';
+
+carregarAmbiente();
 
 /**
  * Trilha Web (chromium/firefox/webkit). Os globs abaixo são recursivos: usam
@@ -79,6 +81,15 @@ export default defineConfig({
   testDir,
 
   /**
+   * Ambiente e URLs das aplicações usados nesta execução (sem credenciais),
+   * exibidos no cabeçalho do relatório HTML.
+   */
+  metadata: {
+    ambiente: AMBIENTE ?? 'padrão',
+    aplicacoes: urlsConfiguradas(),
+  },
+
+  /**
    * Tempo máximo de execução de cada cenário.
    */
   timeout: 60_000,
@@ -131,7 +142,7 @@ export default defineConfig({
       {
         outputFolder: `${resultsDir}/playwright`,
         open: 'never',
-        title: 'Relatório de Testes Automatizados',
+        title: `Relatório de Testes Automatizados — ${AMBIENTE ?? 'padrão'}`,
 
         /**
          * Agrupa os testes pela estrutura lógica,
@@ -151,13 +162,8 @@ export default defineConfig({
    * Configurações compartilhadas por todos os navegadores.
    */
   use: {
-    /**
-     * A maioria dos cenários roda contra o site público 4Devs.
-     * Definido para permitir caminhos relativos em steps novos; steps de
-     * outras áreas de negócio (ex.: produtos, contra practicesoftwaretesting.com)
-     * usam URL absoluta em `page.goto()`, que ignora este baseURL.
-     */
-    baseURL: 'https://www.4devs.com.br',
+    // Sem baseURL global: a suíte testa várias aplicações e as URLs vêm de
+    // config/ambiente.ts (`urlDe`). Só o project `api` define baseURL.
 
     /**
      * O vídeo de evidência espelha o viewport em pixels (sem fullPage, ao
@@ -219,29 +225,14 @@ export default defineConfig({
     },
 
     /**
-     * Trilha de API — sem devices/browser. `baseURL` fica undefined se
-     * API_BASE_URL não estiver definida; o hook Before em
-     * steps/api/hooks.ts interrompe com mensagem clara antes de qualquer
-     * requisição (Regra 7), em vez de deixar o Playwright falhar com um
-     * erro genérico de URL inválida.
+     * Trilha de API — sem devices/browser. A URL de cada aplicação vem de
+     * variáveis de ambiente (config/ambiente.ts); o hook Before em
+     * steps/api/hooks.ts interrompe com mensagem clara se faltar (Regra 7).
+     * Sem override de paralelismo: os cenários são independentes (Regra 11).
+     * Para limitar a carga numa execução, use --workers=1.
      */
     {
       ...apiProject,
-      use: {
-        baseURL: process.env.API_BASE_URL,
-      },
-
-      /**
-       * `fullyParallel: true` (padrão herdado do topo) permite que o
-       * Playwright espalhe até os cenários de um mesmo arquivo entre
-       * workers diferentes. Os cenários de reservas.feature (CT01-CT04)
-       * encadeiam o bookingid criado no CT01 via variável de módulo em
-       * steps/api/reservas.steps.ts — só funciona com todos os cenários
-       * do arquivo executando em ordem, no mesmo worker, daí o override
-       * aqui para false (comportamento padrão do Playwright quando
-       * fullyParallel não está ligado).
-       */
-      fullyParallel: false,
     },
 
     // {

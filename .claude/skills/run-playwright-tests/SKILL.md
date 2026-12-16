@@ -12,6 +12,10 @@ Dois tipos de project em `playwright.config.ts`: Web (`chromium`, `firefox`, `we
 pergunte. Pergunte apenas quando o próprio pedido sugerir mais de um browser (ex.: "cross-browser",
 "em todos os navegadores", "chromium e firefox"). Se for só API, a pergunta não se aplica.
 
+## Ambiente de execução
+
+Se o pedido indicar um ambiente ("em hml", "em dev"), execute com `TEST_ENV` definido, usando `cross-env` (funciona no Windows): `npx cross-env TEST_ENV=hml npx playwright test ...`. Sem indicação, não defina `TEST_ENV` (vale o `.env` padrão) e informe no resultado que foi usado o ambiente padrão. Nunca presuma produção. Se uma variável obrigatória faltar, reporte a mensagem do erro (variável e arquivo a configurar) em vez de a contornar.
+
 Com o browser definido (default `chromium`, outro indicado no pedido, ou a resposta do usuário
 quando o pedido for ambíguo entre um browser e vários), monte o comando:
 

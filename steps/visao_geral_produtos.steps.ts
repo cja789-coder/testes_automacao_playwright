@@ -1,12 +1,11 @@
 import { createBdd } from 'playwright-bdd';
 import { expect, type Page, type Locator } from '@playwright/test';
+import { urlDe } from '../config/ambiente';
 
 const { Given, When, Then } = createBdd();
 
-const URL_VISAO_GERAL = 'https://with-bugs.practicesoftwaretesting.com/#/';
-
 async function irParaVisaoGeralDeProdutos(page: Page) {
-  await page.goto(URL_VISAO_GERAL, { waitUntil: 'domcontentloaded' });
+  await page.goto(urlDe('produtos', '/#/'), { waitUntil: 'domcontentloaded' });
 }
 
 function cardsDeProdutos(page: Page): Locator {

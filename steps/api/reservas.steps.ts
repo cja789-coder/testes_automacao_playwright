@@ -1,354 +1,598 @@
+import { expect, type APIRequestContext, type APIResponse, type TestInfo } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { expect } from '@playwright/test';
-import type { APIRequestContext } from '@playwright/test';
-import { test, requireEnv, type Booking, type ApiState } from './support/api-client';
+import { credencial, urlDe } from '../../config/ambiente';
+import {
+  basicAuthHeaders,
+  credenciaisDeAcesso,
+  gerarToken,
+  test,
+  tokenCookieHeaders,
+  type ApiState,
+  type Booking,
+} from './support/api-client';
 
 const { Given, When, Then } = createBdd(test);
 
-/**
- * CT01 cria a reserva; CT02-CT04 reutilizam esse bookingid (encadeamento pedido pelo usuário, em
- * vez da pré-condição independente usada antes). Só é seguro como variável de módulo porque o
- * project "api" roda com `fullyParallel: false` (playwright.config.ts): os cenários deste arquivo
- * executam em ordem, no mesmo worker. Se CT01 falhar, bookingId permanece undefined e CT02-CT04
- * falham explicitamente por falta de id (ver step "que uso o bookingid...", Regra 3: passed/failed
- * do Playwright Test é a fonte oficial do resultado). O step "incluo a reserva" (usado também por
- * CT07) só grava aqui quando a criação é bem-sucedida — CT07 é negativo por construção e nunca
- * sobrescreve o valor de CT01.
- */
-const reservaCt01: { bookingId?: number; booking?: Partial<Booking> } = {};
+const CAMPOS_DA_RESERVA = [
+  'firstname',
+  'lastname',
+  'totalprice',
+  'depositpaid',
+  'bookingdates',
+  'additionalneeds',
+];
 
-async function createBooking(request: APIRequestContext, booking: Partial<Booking>) {
-  const response = await request.post('/booking', { data: booking });
-  const bookingId = response.ok() ? ((await response.json()).bookingid as number) : undefined;
-  return { response, bookingId };
+const JSON_HEADERS = { 'Content-Type': 'application/json', Accept: 'application/json' };
+
+function sufixoUnico(): string {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
-async function authenticate(
-  request: APIRequestContext,
-  apiState: ApiState,
-  credentials: { username: string; password: string },
-) {
-  apiState.response = await request.post('/auth', { data: credentials });
-  apiState.authToken = (await apiState.response.json()).token;
-}
-
-async function getBookingById(request: APIRequestContext, apiState: ApiState) {
-  apiState.response = await request.get(`/booking/${apiState.bookingId}`);
-}
-
-async function expectResponseBodyToEqual(apiState: ApiState, expected: unknown) {
-  const body = await apiState.response!.json();
-  expect(body).toEqual(expected);
-}
-
-Given(
-  'que possuo os dados de uma reserva com firstname {string}, lastname {string}, checkin {string}, checkout {string}, totalprice {int} e depositpaid {string}',
-  ({ apiState }, firstname: string, lastname: string, checkin: string, checkout: string, totalprice: number, depositpaid: string) => {
-    apiState.booking = {
-      firstname,
-      lastname,
-      totalprice,
-      depositpaid: depositpaid === 'true',
-      bookingdates: { checkin, checkout },
-    };
-  },
-);
-
-Given('que possuo os dados de uma reserva sem informar o firstname', ({ apiState }) => {
-  apiState.booking = {
-    lastname: 'Sousa',
-    totalprice: 100,
-    depositpaid: true,
-    bookingdates: { checkin: '2026-05-01', checkout: '2026-05-05' },
-  };
-});
-
-Given('que o bookingid informado não corresponde a nenhuma reserva cadastrada', ({ apiState }) => {
-  apiState.bookingId = 999999999;
-});
-
-Given('que não existe reserva cadastrada para o firstname que será buscado', ({ apiState }) => {
-  apiState.filterFirstname = `SemCorrespondencia-${Date.now()}`;
-});
-
-Given('que preciso confirmar a disponibilidade da API', () => {});
-
-Given('que uso o bookingid da reserva incluída no CT01', async ({ apiState }) => {
-  if (reservaCt01.bookingId === undefined) {
-    throw new Error('bookingid indisponível: o CT01 não incluiu a reserva com sucesso.');
-  }
-  apiState.bookingId = reservaCt01.bookingId;
-  apiState.booking = reservaCt01.booking;
-});
-
-Given('que estou autenticado na API', async ({ request, apiState }) => {
-  await authenticate(request, apiState, {
-    username: requireEnv('API_AUTH_USERNAME'),
-    password: requireEnv('API_AUTH_PASSWORD'),
-  });
-});
-
-Given('que informo usuário e senha válidos de autenticação', ({ apiState }) => {
-  apiState.authCredentials = {
-    username: requireEnv('API_AUTH_USERNAME'),
-    password: requireEnv('API_AUTH_PASSWORD'),
-  };
-});
-
-Given('que informo usuário ou senha inválidos de autenticação', ({ apiState }) => {
-  apiState.authCredentials = { username: 'usuario-invalido', password: 'senha-invalida' };
-});
-
-Given('que existe uma reserva cadastrada', async ({ request, apiState }) => {
-  const booking: Booking = {
-    firstname: 'Pedro',
-    lastname: 'Alves',
-    totalprice: 200,
-    depositpaid: true,
-    bookingdates: { checkin: '2026-11-01', checkout: '2026-11-05' },
-  };
-  const { bookingId } = await createBooking(request, booking);
-  if (bookingId === undefined) {
-    throw new Error('bookingid indisponível: a reserva de apoio não foi criada com sucesso.');
-  }
-  apiState.bookingId = bookingId;
-  apiState.booking = booking;
-});
-
-Given(
-  'que existe uma reserva cadastrada para o hóspede com firstname {string} e lastname {string}',
-  async ({ request, apiState }, firstname: string, lastname: string) => {
-    const booking: Booking = {
-      firstname,
-      lastname,
-      totalprice: 120,
-      depositpaid: true,
-      bookingdates: { checkin: '2026-06-01', checkout: '2026-06-05' },
-    };
-    const { bookingId } = await createBooking(request, booking);
-    if (bookingId === undefined) {
-      throw new Error('bookingid indisponível: a reserva de apoio não foi criada com sucesso.');
-    }
-    apiState.bookingId = bookingId;
-    apiState.booking = booking;
-  },
-);
-
-Given('que existe uma reserva cadastrada e já excluída', async ({ request, apiState }) => {
-  const booking: Booking = {
-    firstname: 'Julia',
-    lastname: 'Ramos',
+function dadosDeReserva(): Booking {
+  const sufixo = sufixoUnico();
+  return {
+    firstname: `Ana${sufixo}`,
+    lastname: `Souza${sufixo}`,
     totalprice: 150,
     depositpaid: true,
-    bookingdates: { checkin: '2026-12-01', checkout: '2026-12-05' },
+    bookingdates: { checkin: '2027-03-10', checkout: '2027-03-15' },
+    additionalneeds: 'Cafe da manha',
   };
-  const { bookingId } = await createBooking(request, booking);
-  if (bookingId === undefined) {
-    throw new Error('bookingid indisponível: a reserva de apoio não foi criada com sucesso.');
-  }
-  apiState.bookingId = bookingId;
-  await authenticate(request, apiState, {
-    username: requireEnv('API_AUTH_USERNAME'),
-    password: requireEnv('API_AUTH_PASSWORD'),
-  });
-  await request.delete(`/booking/${bookingId}`, {
-    headers: { Cookie: `token=${apiState.authToken}` },
-  });
-});
+}
 
-When('consulto a reserva pelo bookingid cadastrado', async ({ request, apiState }) => {
-  await getBookingById(request, apiState);
-});
-
-When('consulto a reserva pelo bookingid excluído', async ({ request, apiState }) => {
-  await getBookingById(request, apiState);
-});
-
-When('altero o lastname da reserva cadastrada para {string}', async ({ request, apiState }, lastname: string) => {
-  apiState.response = await request.patch(`/booking/${apiState.bookingId}`, {
-    headers: { Cookie: `token=${apiState.authToken}` },
-    data: { lastname },
-  });
-});
-
-When('solicito um token de acesso', async ({ request, apiState }) => {
-  await authenticate(request, apiState, apiState.authCredentials!);
-});
-
-When('incluo a reserva', async ({ request, apiState }) => {
-  const { response, bookingId } = await createBooking(request, apiState.booking!);
-  apiState.response = response;
-  if (response.ok()) {
-    reservaCt01.booking = apiState.booking;
-    reservaCt01.bookingId = bookingId;
-  }
-});
-
-When('consulto a lista de reservas sem aplicar filtro', async ({ request, apiState }) => {
-  apiState.response = await request.get('/booking');
-});
-
-When(
-  'consulto a lista de reservas filtrando por firstname {string} e lastname {string}',
-  async ({ request, apiState }, firstname: string, lastname: string) => {
-    apiState.response = await request.get('/booking', { params: { firstname, lastname } });
-  },
-);
-
-When('consulto a reserva por esse bookingid', async ({ request, apiState }) => {
-  await getBookingById(request, apiState);
-});
-
-When('consulto a lista de reservas filtrando por esse firstname', async ({ request, apiState }) => {
-  apiState.response = await request.get('/booking', { params: { firstname: apiState.filterFirstname! } });
-});
-
-When('verifico a disponibilidade da API', async ({ request, apiState }) => {
-  apiState.response = await request.get('/ping');
-});
-
-When('tento atualizar todos os dados da reserva sem estar autenticado', async ({ request, apiState }) => {
-  const booking: Booking = {
-    firstname: 'Tentativa',
-    lastname: 'SemAutenticacao',
-    totalprice: 999,
+function novosDadosDeReserva(): Booking {
+  const sufixo = sufixoUnico();
+  return {
+    firstname: `Bruno${sufixo}`,
+    lastname: `Lima${sufixo}`,
+    totalprice: 320,
     depositpaid: false,
-    bookingdates: { checkin: '2030-01-01', checkout: '2030-01-02' },
+    bookingdates: { checkin: '2027-04-01', checkout: '2027-04-05' },
+    additionalneeds: 'Almoco',
   };
-  apiState.response = await request.put(`/booking/${apiState.bookingId}`, { data: booking });
-});
+}
 
-When('tento alterar o lastname da reserva sem estar autenticado', async ({ request, apiState }) => {
-  apiState.response = await request.patch(`/booking/${apiState.bookingId}`, {
-    data: { lastname: 'SemAutenticacao' },
+function diaSeguinte(data: string): string {
+  const dia = new Date(`${data}T00:00:00Z`);
+  dia.setUTCDate(dia.getUTCDate() + 1);
+  return dia.toISOString().slice(0, 10);
+}
+
+function emXml(dados: Record<string, unknown>): string {
+  const elemento = (tag: string, valor: unknown): string =>
+    valor !== null && typeof valor === 'object'
+      ? `<${tag}>${Object.entries(valor).map(([t, v]) => elemento(t, v)).join('')}</${tag}>`
+      : `<${tag}>${valor}</${tag}>`;
+  return elemento('booking', dados);
+}
+
+/** Lê os campos de uma reserva de um corpo XML do restful-booker. */
+function reservaDoXml(xml: string): Partial<Booking> {
+  const valor = (tag: string) => xml.match(new RegExp(`<${tag}>([^<]*)</${tag}>`))?.[1];
+  const totalprice = valor('totalprice');
+  const depositpaid = valor('depositpaid');
+  return {
+    firstname: valor('firstname'),
+    lastname: valor('lastname'),
+    totalprice: totalprice === undefined ? undefined : Number(totalprice),
+    depositpaid: depositpaid === undefined ? undefined : depositpaid === 'true',
+    bookingdates: { checkin: valor('checkin') ?? '', checkout: valor('checkout') ?? '' },
+    additionalneeds: valor('additionalneeds'),
+  };
+}
+
+function jsonOuIndefinido(texto: string): unknown {
+  try {
+    return JSON.parse(texto);
+  } catch {
+    return undefined;
+  }
+}
+
+async function idsDaResposta(resposta: APIResponse): Promise<number[]> {
+  const lista = (await resposta.json()) as { bookingid: number }[];
+  return lista.map((item) => item.bookingid);
+}
+
+async function listarIds(
+  request: APIRequestContext,
+  filtros?: Record<string, string>,
+): Promise<number[]> {
+  return idsDaResposta(await request.get(urlDe('reservas', 'booking'), { params: filtros }));
+}
+
+async function consultarReserva(request: APIRequestContext, id: number): Promise<unknown> {
+  const resposta = await request.get(urlDe('reservas', `booking/${id}`), {
+    headers: { Accept: 'application/json' },
   });
-});
+  return resposta.json();
+}
 
-When('tento excluir a reserva sem estar autenticado', async ({ request, apiState }) => {
-  apiState.response = await request.delete(`/booking/${apiState.bookingId}`);
-});
+async function esperarXml(resposta: APIResponse): Promise<string> {
+  const texto = await resposta.text();
+  expect(texto).toMatch(/^\s*<\?xml/);
+  return texto;
+}
 
-When(
-  'atualizo todos os dados da reserva com firstname {string}, lastname {string}, checkin {string}, checkout {string}, totalprice {int}, depositpaid {string} e additionalneeds {string}',
-  async (
-    { request, apiState },
-    firstname: string,
-    lastname: string,
-    checkin: string,
-    checkout: string,
-    totalprice: number,
-    depositpaid: string,
-    additionalneeds: string,
-  ) => {
-    const booking: Booking = {
-      firstname,
-      lastname,
-      totalprice,
-      depositpaid: depositpaid === 'true',
-      bookingdates: { checkin, checkout },
-      additionalneeds,
-    };
-    apiState.response = await request.put(`/booking/${apiState.bookingId}`, {
-      headers: { Cookie: `token=${apiState.authToken}` },
-      data: booking,
+/**
+ * Prepara a massa do cenário (Regra 11): cadastra uma reserva própria. Se não
+ * conseguir, é impedimento de execução — `skip` com motivo, nunca `failed`
+ * (Regra 10 do `CLAUDE.md`).
+ */
+async function cadastrarReservaDoCenario(
+  request: APIRequestContext,
+  apiState: ApiState,
+  testInfo: TestInfo,
+): Promise<void> {
+  const dados = dadosDeReserva();
+  const url = urlDe('reservas', 'booking'); // fora do try: configuração ausente falha com mensagem clara
+  let id: number | undefined;
+  try {
+    const resposta = await request.post(url, {
+      data: dados,
+      headers: JSON_HEADERS,
     });
-    if (apiState.response.ok()) {
-      apiState.booking = booking;
-    }
+    if (resposta.ok()) id = (await resposta.json()).bookingid;
+  } catch {
+    id = undefined;
+  }
+  testInfo.skip(
+    typeof id !== 'number',
+    'Não foi possível cadastrar a reserva usada como massa de teste — impedimento de execução, ' +
+      'não falha de comportamento.',
+  );
+  apiState.bookingId = id;
+  apiState.booking = dados;
+}
+
+type OpcoesDeEnvio = { autenticacao?: Record<string, string>; xmlNoEnvio?: boolean; xmlNaResposta?: boolean };
+
+async function enviarAlteracao(
+  request: APIRequestContext,
+  apiState: ApiState,
+  metodo: 'put' | 'patch',
+  dados: Partial<Booking>,
+  { autenticacao = {}, xmlNoEnvio = false, xmlNaResposta = false }: OpcoesDeEnvio,
+): Promise<void> {
+  apiState.alteracoes = dados;
+  apiState.response = await request[metodo](urlDe('reservas', `booking/${apiState.bookingId}`), {
+    data: xmlNoEnvio ? emXml(dados) : dados,
+    headers: {
+      'Content-Type': xmlNoEnvio ? 'text/xml' : 'application/json',
+      Accept: xmlNaResposta ? 'application/xml' : 'application/json',
+      ...autenticacao,
+    },
+  });
+}
+
+async function excluirReserva(
+  request: APIRequestContext,
+  apiState: ApiState,
+  autenticacao: Record<string, string>,
+): Promise<void> {
+  apiState.response = await request.delete(urlDe('reservas', `booking/${apiState.bookingId}`), {
+    headers: { 'Content-Type': 'application/json', ...autenticacao },
+  });
+}
+
+async function criarReserva(
+  request: APIRequestContext,
+  apiState: ApiState,
+  { xmlNoEnvio = false, xmlNaResposta = false } = {},
+): Promise<void> {
+  const dados = apiState.novaReserva!;
+  apiState.response = await request.post(urlDe('reservas', 'booking'), {
+    data: xmlNoEnvio ? emXml(dados) : dados,
+    headers: {
+      'Content-Type': xmlNoEnvio ? 'text/xml' : 'application/json',
+      Accept: xmlNaResposta ? 'application/xml' : 'application/json',
+    },
+  });
+}
+
+// ---------- Dado ----------
+
+Given('que possuo credenciais válidas de acesso à API de reservas', async ({ apiState }) => {
+  apiState.authCredentials = credenciaisDeAcesso('reservas');
+});
+
+Given('que possuo um usuário de acesso e uma senha que não corresponde a ele', async ({ apiState }) => {
+  apiState.authCredentials = {
+    username: credencial('reservas', 'AUTH_USERNAME'),
+    password: `${credencial('reservas', 'AUTH_PASSWORD')}-nao-corresponde`,
+  };
+});
+
+Given('que possuo um token de autenticação válido', async ({ request, apiState, $testInfo }) => {
+  apiState.authToken = await gerarToken(request, 'reservas');
+  $testInfo.skip(
+    !apiState.authToken,
+    'Não foi possível obter um token de autenticação para preparar o cenário — impedimento de ' +
+      'execução, não falha de comportamento.',
+  );
+});
+
+// Diretrizes §3 (Reuso): a reserva do Dado já nasce com primeiro nome e sobrenome
+// exclusivos e datas determinadas — uma preparação, várias frases de cenário.
+for (const frase of [
+  'que existe uma reserva cadastrada',
+  'que existe uma reserva cadastrada com um primeiro nome exclusivo',
+  'que existe uma reserva cadastrada com um sobrenome exclusivo',
+  'que existe uma reserva cadastrada com uma determinada data de check-in',
+  'que existe uma reserva cadastrada com uma determinada data de check-out',
+]) {
+  Given(frase, async ({ request, apiState, $testInfo }) => {
+    await cadastrarReservaDoCenario(request, apiState, $testInfo);
+  });
+}
+
+Given('que existe um ID que não corresponde a nenhuma reserva', async ({ request, apiState, $testInfo }) => {
+  urlDe('reservas'); // fora do try: configuração ausente falha com mensagem clara
+  let ids: number[] | undefined;
+  try {
+    ids = await listarIds(request);
+  } catch {
+    ids = undefined;
+  }
+  $testInfo.skip(
+    !ids,
+    'Não foi possível obter a lista de reservas para escolher um ID inexistente — impedimento de ' +
+      'execução, não falha de comportamento.',
+  );
+  apiState.bookingId = Math.max(0, ...ids!) + 1_000_000;
+});
+
+Given('que tenho os dados completos e válidos de uma nova reserva', async ({ apiState }) => {
+  apiState.novaReserva = dadosDeReserva();
+});
+
+Given('que tenho os dados completos e válidos de uma nova reserva em XML', async ({ apiState }) => {
+  apiState.novaReserva = dadosDeReserva();
+});
+
+Given(
+  'que tenho os dados de uma nova reserva com um sobrenome exclusivo e sem o primeiro nome',
+  async ({ apiState }) => {
+    const { firstname: _semPrimeiroNome, ...dados } = dadosDeReserva();
+    apiState.novaReserva = dados;
   },
 );
 
-When('excluo a reserva cadastrada', async ({ request, apiState }) => {
-  apiState.response = await request.delete(`/booking/${apiState.bookingId}`, {
-    headers: { Cookie: `token=${apiState.authToken}` },
+Given(
+  'que tenho os dados de uma nova reserva com um sobrenome exclusivo e o preço total em texto',
+  async ({ apiState }) => {
+    apiState.novaReserva = { ...dadosDeReserva(), totalprice: 'cento e cinquenta' };
+  },
+);
+
+Given('que desejo confirmar a disponibilidade da API de reservas', async () => {
+  // Nenhuma massa é necessária: a verificação de disponibilidade não depende de reserva.
+});
+
+// ---------- Quando ----------
+
+When(
+  'solicito a geração de um token de autenticação com essas credenciais',
+  async ({ request, apiState }) => {
+    apiState.response = await request.post(urlDe('reservas', 'auth'), {
+      data: apiState.authCredentials,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  },
+);
+
+When('solicito a lista de reservas sem filtros', async ({ request, apiState }) => {
+  apiState.response = await request.get(urlDe('reservas', 'booking'));
+});
+
+const FILTROS: Record<string, (reserva: Booking) => Record<string, string>> = {
+  'solicito a lista de reservas filtrando por esse primeiro nome': (r) => ({ firstname: r.firstname }),
+  'solicito a lista de reservas filtrando por esse sobrenome': (r) => ({ lastname: r.lastname }),
+  'solicito a lista de reservas filtrando pela mesma data de check-in': (r) => ({
+    checkin: r.bookingdates.checkin,
+  }),
+  'solicito a lista de reservas filtrando por uma data de check-in posterior à da reserva': (r) => ({
+    checkin: diaSeguinte(r.bookingdates.checkin),
+  }),
+  'solicito a lista de reservas filtrando pela mesma data de check-out': (r) => ({
+    checkout: r.bookingdates.checkout,
+  }),
+  'solicito a lista de reservas filtrando por uma data de check-out posterior à da reserva': (r) => ({
+    checkout: diaSeguinte(r.bookingdates.checkout),
+  }),
+};
+
+for (const [frase, filtro] of Object.entries(FILTROS)) {
+  When(frase, async ({ request, apiState }) => {
+    apiState.response = await request.get(urlDe('reservas', 'booking'), {
+      params: filtro(apiState.booking!),
+    });
+  });
+}
+
+When('consulto essa reserva pelo seu ID', async ({ request, apiState }) => {
+  apiState.response = await request.get(urlDe('reservas', `booking/${apiState.bookingId}`), {
+    headers: { Accept: 'application/json' },
   });
 });
 
-Then('o status da resposta deve ser {int}', async ({ apiState }, status: number) => {
+When('consulto a reserva por esse ID', async ({ request, apiState }) => {
+  apiState.response = await request.get(urlDe('reservas', `booking/${apiState.bookingId}`), {
+    headers: { Accept: 'application/json' },
+  });
+});
+
+When('consulto essa reserva pelo seu ID solicitando a resposta em XML', async ({ request, apiState }) => {
+  apiState.response = await request.get(urlDe('reservas', `booking/${apiState.bookingId}`), {
+    headers: { Accept: 'application/xml' },
+  });
+});
+
+When('solicito a criação da reserva', async ({ request, apiState }) => {
+  await criarReserva(request, apiState);
+});
+
+When('solicito a criação da reserva enviando os dados em XML', async ({ request, apiState }) => {
+  await criarReserva(request, apiState, { xmlNoEnvio: true });
+});
+
+When('solicito a criação da reserva pedindo a resposta em XML', async ({ request, apiState }) => {
+  await criarReserva(request, apiState, { xmlNaResposta: true });
+});
+
+When('atualizo todos os dados dessa reserva informando o token', async ({ request, apiState }) => {
+  await enviarAlteracao(request, apiState, 'put', novosDadosDeReserva(), {
+    autenticacao: tokenCookieHeaders(apiState.authToken!),
+  });
+});
+
+When(
+  'atualizo todos os dados dessa reserva autenticando com credencial Basic',
+  async ({ request, apiState }) => {
+    await enviarAlteracao(request, apiState, 'put', novosDadosDeReserva(), {
+      autenticacao: basicAuthHeaders(apiState.authCredentials!),
+    });
+  },
+);
+
+When(
+  'tento atualizar todos os dados dessa reserva sem informar autenticação',
+  async ({ request, apiState }) => {
+    await enviarAlteracao(request, apiState, 'put', novosDadosDeReserva(), {});
+  },
+);
+
+When(
+  'atualizo essa reserva informando o token, mas sem o primeiro nome',
+  async ({ request, apiState }) => {
+    const { firstname: _semPrimeiroNome, ...dados } = novosDadosDeReserva();
+    await enviarAlteracao(request, apiState, 'put', dados, {
+      autenticacao: tokenCookieHeaders(apiState.authToken!),
+    });
+  },
+);
+
+When(
+  'atualizo todos os dados dessa reserva enviando os novos dados em XML e informando o token',
+  async ({ request, apiState }) => {
+    await enviarAlteracao(request, apiState, 'put', novosDadosDeReserva(), {
+      autenticacao: tokenCookieHeaders(apiState.authToken!),
+      xmlNoEnvio: true,
+    });
+  },
+);
+
+When(
+  'atualizo todos os dados dessa reserva informando o token e pedindo a resposta em XML',
+  async ({ request, apiState }) => {
+    await enviarAlteracao(request, apiState, 'put', novosDadosDeReserva(), {
+      autenticacao: tokenCookieHeaders(apiState.authToken!),
+      xmlNaResposta: true,
+    });
+  },
+);
+
+When(
+  'atualizo somente o primeiro nome e o sobrenome dessa reserva informando o token',
+  async ({ request, apiState }) => {
+    const { firstname, lastname } = novosDadosDeReserva();
+    await enviarAlteracao(request, apiState, 'patch', { firstname, lastname }, {
+      autenticacao: tokenCookieHeaders(apiState.authToken!),
+    });
+  },
+);
+
+When(
+  'atualizo somente as necessidades adicionais dessa reserva autenticando com credencial Basic',
+  async ({ request, apiState }) => {
+    await enviarAlteracao(request, apiState, 'patch', { additionalneeds: 'Jantar' }, {
+      autenticacao: basicAuthHeaders(apiState.authCredentials!),
+    });
+  },
+);
+
+When(
+  'tento atualizar somente o primeiro nome dessa reserva sem informar autenticação',
+  async ({ request, apiState }) => {
+    await enviarAlteracao(request, apiState, 'patch', { firstname: novosDadosDeReserva().firstname }, {});
+  },
+);
+
+When(
+  'atualizo somente o primeiro nome dessa reserva enviando o dado em XML e informando o token',
+  async ({ request, apiState }) => {
+    await enviarAlteracao(request, apiState, 'patch', { firstname: novosDadosDeReserva().firstname }, {
+      autenticacao: tokenCookieHeaders(apiState.authToken!),
+      xmlNoEnvio: true,
+    });
+  },
+);
+
+When(
+  'atualizo somente o primeiro nome dessa reserva informando o token e pedindo a resposta em XML',
+  async ({ request, apiState }) => {
+    await enviarAlteracao(request, apiState, 'patch', { firstname: novosDadosDeReserva().firstname }, {
+      autenticacao: tokenCookieHeaders(apiState.authToken!),
+      xmlNaResposta: true,
+    });
+  },
+);
+
+When('excluo essa reserva informando o token', async ({ request, apiState }) => {
+  await excluirReserva(request, apiState, tokenCookieHeaders(apiState.authToken!));
+});
+
+When('excluo essa reserva autenticando com credencial Basic', async ({ request, apiState }) => {
+  await excluirReserva(request, apiState, basicAuthHeaders(apiState.authCredentials!));
+});
+
+When('tento excluir essa reserva sem informar autenticação', async ({ request, apiState }) => {
+  await excluirReserva(request, apiState, {});
+});
+
+When('faço a verificação de disponibilidade', async ({ request, apiState }) => {
+  apiState.response = await request.get(urlDe('reservas', 'ping'));
+});
+
+// ---------- Então ----------
+
+Then('a resposta tem status {int}', async ({ apiState }, status: number) => {
   expect(apiState.response!.status()).toBe(status);
 });
 
-Then('a resposta deve conter um bookingid', async ({ apiState }) => {
-  const body = await apiState.response!.json();
-  expect(body.bookingid).toEqual(expect.any(Number));
+Then('um token de autenticação é retornado', async ({ apiState }) => {
+  const corpo = await apiState.response!.json();
+  expect(corpo.token).toEqual(expect.stringMatching(/\S/));
 });
 
-Then('a resposta deve conter os dados da reserva cadastrada', async ({ apiState }) => {
-  await expectResponseBodyToEqual(apiState, apiState.booking);
+Then('nenhum token de autenticação é retornado', async ({ apiState }) => {
+  const corpo = jsonOuIndefinido(await apiState.response!.text()) as { token?: unknown } | undefined;
+  expect(corpo?.token).toBeUndefined();
 });
 
-Then('o lastname da resposta deve ser {string}', async ({ apiState }, lastname: string) => {
-  const body = await apiState.response!.json();
-  expect(body.lastname).toBe(lastname);
+Then('a lista contém o ID dessa reserva', async ({ apiState }) => {
+  expect(await idsDaResposta(apiState.response!)).toContain(apiState.bookingId);
 });
 
-Then('a resposta deve conter um token de acesso', async ({ apiState }) => {
-  const body = await apiState.response!.json();
-  expect(body.token).toEqual(expect.any(String));
+Then('a lista não contém o ID dessa reserva', async ({ apiState }) => {
+  expect(await idsDaResposta(apiState.response!)).not.toContain(apiState.bookingId);
 });
 
-Then('a reserva deve refletir integralmente os novos dados informados', async ({ apiState }) => {
-  await expectResponseBodyToEqual(apiState, apiState.booking);
-});
-
-Then('a API deve indicar que a reserva não foi encontrada', async ({ apiState }) => {
-  expect(apiState.response!.status()).toBe(404);
-});
-
-Then('a resposta não deve conter um token de acesso', async ({ apiState }) => {
-  const body = await apiState.response!.json();
-  expect(body.token).toBeUndefined();
-});
-
-Then('a inclusão deve ser rejeitada, sem retorno de um bookingid', async ({ apiState }) => {
-  expect(apiState.response!.ok()).toBe(false);
-  const body = await apiState.response!.text();
-  expect(body).not.toContain('bookingid');
-});
-
-Then('a lista de reservas retornada deve estar vazia', async ({ apiState }) => {
-  const list = await apiState.response!.json();
-  expect(list).toEqual([]);
-});
-
-Then('a lista deve conter o bookingid da reserva cadastrada', async ({ apiState }) => {
-  const list = (await apiState.response!.json()) as { bookingid: number }[];
-  expect(list.some((item) => item.bookingid === apiState.bookingId)).toBe(true);
-});
+for (const [frase, campo] of [
+  ['todas as reservas retornadas possuem esse primeiro nome', 'firstname'],
+  ['todas as reservas retornadas possuem esse sobrenome', 'lastname'],
+] as const) {
+  Then(frase, async ({ request, apiState }) => {
+    const ids = await idsDaResposta(apiState.response!);
+    const valores = await Promise.all(
+      ids.map(async (id) => ((await consultarReserva(request, id)) as Booking)[campo]),
+    );
+    expect(valores).toEqual(ids.map(() => apiState.booking![campo]));
+  });
+}
 
 Then(
-  'a lista deve conter somente reservas do hóspede {string} {string}',
-  async ({ request, apiState }, firstname: string, lastname: string) => {
-    const list = (await apiState.response!.json()) as { bookingid: number }[];
-    expect(list.length).toBeGreaterThan(0);
-    expect(list.some((item) => item.bookingid === apiState.bookingId)).toBe(true);
-    for (const { bookingid } of list) {
-      const booking = await (await request.get(`/booking/${bookingid}`)).json();
-      expect(booking.firstname).toBe(firstname);
-      expect(booking.lastname).toBe(lastname);
-    }
+  'a reserva retornada contém o primeiro nome, o sobrenome, o preço total, a indicação de depósito pago, as datas de check-in e check-out e as necessidades adicionais cadastradas',
+  async ({ apiState }) => {
+    expect(await apiState.response!.json()).toEqual(apiState.booking);
   },
 );
 
-Then('a atualização deve ser recusada', async ({ apiState }) => {
-  expect(apiState.response!.status()).toBe(403);
+Then('os dados cadastrados da reserva são retornados em XML', async ({ apiState }) => {
+  const xml = await esperarXml(apiState.response!);
+  expect(reservaDoXml(xml)).toEqual(apiState.booking);
 });
 
-Then('a alteração deve ser recusada', async ({ apiState }) => {
-  expect(apiState.response!.status()).toBe(403);
+Then('nenhum dado de reserva é retornado', async ({ apiState }) => {
+  const corpo = jsonOuIndefinido(await apiState.response!.text());
+  const camposRetornados =
+    corpo !== null && typeof corpo === 'object'
+      ? CAMPOS_DA_RESERVA.filter((campo) => campo in corpo)
+      : [];
+  expect(camposRetornados).toEqual([]);
 });
 
-Then('os dados da reserva não devem ser alterados', async ({ request, apiState }) => {
-  const response = await request.get(`/booking/${apiState.bookingId}`);
-  const body = await response.json();
-  expect(body).toEqual(apiState.booking);
+Then('um ID é gerado para a reserva', async ({ apiState }) => {
+  const { bookingid } = await apiState.response!.json();
+  expect(bookingid).toEqual(expect.any(Number));
+  expect(bookingid).toBeGreaterThan(0);
 });
 
-Then('a exclusão deve ser recusada', async ({ apiState }) => {
-  expect(apiState.response!.status()).toBe(403);
+Then('a reserva retornada contém exatamente os dados enviados', async ({ apiState }) => {
+  const { booking } = await apiState.response!.json();
+  expect(booking).toEqual(apiState.novaReserva);
 });
 
-Then('a reserva não deve ser removida', async ({ request, apiState }) => {
-  const response = await request.get(`/booking/${apiState.bookingId}`);
-  expect(response.status()).toBe(200);
+Then('a consulta da reserva criada retorna os dados enviados', async ({ request, apiState }) => {
+  const { bookingid } = await apiState.response!.json();
+  expect(await consultarReserva(request, bookingid)).toEqual(apiState.novaReserva);
+});
+
+Then('o ID gerado e os dados da reserva são retornados em XML', async ({ apiState }) => {
+  const xml = await esperarXml(apiState.response!);
+  expect(xml).toMatch(/<created-booking>\s*<bookingid>[1-9]\d*<\/bookingid>/);
+  expect(reservaDoXml(xml)).toEqual(apiState.novaReserva);
+});
+
+Then(
+  'a lista de reservas filtrada por esse sobrenome não contém nenhuma reserva',
+  async ({ request, apiState }) => {
+    const lastname = apiState.novaReserva!.lastname as string;
+    expect(await listarIds(request, { lastname })).toEqual([]);
+  },
+);
+
+Then('a reserva retornada contém exatamente os novos dados', async ({ apiState }) => {
+  expect(await apiState.response!.json()).toEqual(apiState.alteracoes);
+});
+
+Then('a consulta da reserva retorna os dados originais', async ({ request, apiState }) => {
+  expect(await consultarReserva(request, apiState.bookingId!)).toEqual(apiState.booking);
+});
+
+Then('a consulta da reserva retorna os novos dados', async ({ request, apiState }) => {
+  expect(await consultarReserva(request, apiState.bookingId!)).toEqual(apiState.alteracoes);
+});
+
+Then('os novos dados da reserva são retornados em XML', async ({ apiState }) => {
+  const xml = await esperarXml(apiState.response!);
+  expect(reservaDoXml(xml)).toEqual(apiState.alteracoes);
+});
+
+Then('a reserva retornada contém o novo primeiro nome e o novo sobrenome', async ({ apiState }) => {
+  const { firstname, lastname } = apiState.alteracoes!;
+  expect(await apiState.response!.json()).toMatchObject({ firstname, lastname });
+});
+
+Then('a reserva retornada contém as novas necessidades adicionais', async ({ apiState }) => {
+  const { additionalneeds } = apiState.alteracoes!;
+  expect(await apiState.response!.json()).toMatchObject({ additionalneeds });
+});
+
+Then('a consulta da reserva retorna o novo primeiro nome', async ({ request, apiState }) => {
+  const { firstname } = apiState.alteracoes!;
+  expect(await consultarReserva(request, apiState.bookingId!)).toMatchObject({ firstname });
+});
+
+Then('os demais dados da reserva permanecem iguais aos originais', async ({ request, apiState }) => {
+  expect(await consultarReserva(request, apiState.bookingId!)).toEqual({
+    ...apiState.booking,
+    ...apiState.alteracoes,
+  });
+});
+
+Then(
+  'a reserva retornada em XML contém o novo primeiro nome e os demais dados originais',
+  async ({ apiState }) => {
+    const xml = await esperarXml(apiState.response!);
+    expect(reservaDoXml(xml)).toEqual({ ...apiState.booking, ...apiState.alteracoes });
+  },
+);
+
+Then('a lista de reservas não contém mais o ID dessa reserva', async ({ request, apiState }) => {
+  expect(await listarIds(request)).not.toContain(apiState.bookingId);
+});
+
+Then('a lista de reservas continua contendo o ID dessa reserva', async ({ request, apiState }) => {
+  expect(await listarIds(request)).toContain(apiState.bookingId);
 });

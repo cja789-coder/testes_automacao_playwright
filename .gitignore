@@ -11,6 +11,8 @@ reports/
 
 # Ambiente
 .env
+.env.*
+!.env.example
 *.log
 # Playwright CLI output (may contain credentials)
 .playwright-cli/

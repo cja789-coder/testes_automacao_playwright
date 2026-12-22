@@ -39,6 +39,18 @@ Se nenhuma dessas origens estiver clara no pedido, solicite esclarecimento ao us
 
 Antes de criar um novo plano, verifique se já existe plano (`planos-de-teste/`) ou implementação (`features/`, `features/api/`, `steps/`, `steps/api/`) para a mesma funcionalidade e reaproveite o que já existir em vez de recriar.
 
+## Cobertura de banco de dados
+
+O banco entra no plano só se a aplicação tiver banco configurado na política (`config/banco-politica.json`) e o caso atender a um dos critérios abaixo. Fora deles, o caso fica só na tela ou na API. O pedido explícito do usuário ("incluir banco" ou "sem banco") sempre prevalece.
+
+1. **O requisito diz o que deve ser gravado.** Exemplos: "registrar a data e a hora do cadastro", "manter o histórico de alterações". Um dado gravado sem requisito (situação, data de criação) não justifica teste no banco.
+2. **O requisito expressa uma restrição de integridade.** Exemplos: "o e-mail não pode se repetir", "todo item pertence a um pedido".
+3. **O requisito trata da forma de armazenamento.** Exemplos: senha com hash, dado pessoal protegido, exclusão lógica ou física, auditoria.
+4. **Não há tela nem API para observar o resultado.** Exemplos: fila, rotina agendada, integração, carga de dados.
+5. **A funcionalidade grava ou altera dado que pode ser crítico.** Exemplos: valores financeiros, saldo, estoque, situação de pedido, dados pessoais ou sensíveis. Só exibir esse dado não conta. Não decida sozinho: pergunte ao usuário se o dado é crítico e se deve ser verificado no banco, e só inclua com a confirmação dele.
+
+Registre no Contexto do plano por que o banco entrou ou ficou de fora.
+
 ## Técnicas de teste
 
 Selecione somente a(s) técnica(s) pertinente(s) à característica do problema — não aplique todas indiscriminadamente. Escolha a que produzir melhor cobertura com menor redundância. Considere principalmente:
@@ -56,7 +68,7 @@ Selecione somente a(s) técnica(s) pertinente(s) à característica do problema 
 
 1. Identificar a origem das regras de negócio (ver "Origem das regras de negócio"), pedindo esclarecimento se nenhuma estiver clara.
 2. Verificar reaproveitamento de um plano ou implementação já existente (ver "Reaproveitamento").
-3. Entender o escopo — objetivo, atores, entradas/saídas, fluxos, exceções, integrações — delimitando o que está dentro e fora, e classificar como Web, API, Banco ou Híbrido. Cenário que age pela UI/API e verifica no banco é Híbrido; Banco é só restrição/integridade/schema (Skill `playwright-db-testing`).
+3. Entender o escopo — objetivo, atores, entradas/saídas, fluxos, exceções, integrações — delimitando o que está dentro e fora, e classificar como Web, API, Banco ou Híbrido. Cenário que age pela UI/API e verifica no banco é Híbrido; Banco é só restrição/integridade/schema (Skill `playwright-db-testing`). O banco só entra pelos critérios de "Cobertura de banco de dados".
 4. Identificar requisitos, regras e riscos relevantes, relacionando requisito → regra → comportamento; o risco orienta a prioridade de cada caso.
 5. Selecionar a(s) técnica(s) de teste pertinente(s) ao problema (ver "Técnicas de teste").
 6. Derivar os casos de teste a partir dos comportamentos identificados e da técnica selecionada, aplicando os "Princípios" e a "Especificidade" (ver "Critérios de qualidade e rejeição").
@@ -92,6 +104,7 @@ A coluna "Observação/Pendência", ao final dos Cenários de Teste, registra na
 - Origem das regras: <descrição fornecida | documento anexado | exploração realizada>
 - Aplicação/URL alvo: <quando aplicável>
 - Classificação: Web | API | Banco | Híbrido
+- Banco de dados: <incluído ou fora do plano, e o critério de "Cobertura de banco de dados" ou o pedido do usuário que justifica>
 
 ## Cenários de Teste
 

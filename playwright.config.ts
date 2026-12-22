@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import { defineBddConfig, defineBddProject } from 'playwright-bdd';
-import { AMBIENTE, carregarAmbiente, urlsConfiguradas } from './config/ambiente';
+import { AMBIENTE, carregarAmbiente, limpezaDeMassaAtiva, urlsConfiguradas } from './config/ambiente';
+import { bancosConfigurados } from './config/banco';
 
 carregarAmbiente();
 
@@ -21,8 +22,8 @@ carregarAmbiente();
  * com os globs de features/steps já isolados.
  */
 const testDir = defineBddConfig({
-  features: ['features/**/*.feature', '!features/api/**'],
-  steps: ['steps/**/*.ts', '!steps/api/**'],
+  features: ['features/**/*.feature', '!features/api/**', '!features/db/**'],
+  steps: ['steps/**/*.ts', '!steps/api/**', '!steps/db/**'],
 
   // Pasta dos testes Playwright gerados pelo bddgen
   outputDir: '.features-gen/web',
@@ -37,6 +38,19 @@ const apiProject = defineBddProject({
   name: 'api',
   features: 'features/api/**/*.feature',
   steps: 'steps/api/**/*.ts',
+});
+
+/**
+ * Trilha de banco de dados (cenários só de banco, sem UI e sem API): mesmo formato da
+ * trilha de API, saída em '.features-gen/db'. Os cenários híbridos (ação na UI ou na
+ * API, conferência no banco) ficam na trilha da ação e usam as fixtures de
+ * `support/db/db-client.ts`. A Web exclui `features/db` e `steps/db` acima.
+ */
+const dbProject = defineBddProject({
+  name: 'db',
+  features: 'features/db/**/*.feature',
+  // Inclui support/db/db-client.ts para o playwright-bdd achar o `test` com as fixtures de banco.
+  steps: ['steps/db/**/*.ts', 'support/db/db-client.ts'],
 });
 
 /**
@@ -87,6 +101,8 @@ export default defineConfig({
   metadata: {
     ambiente: AMBIENTE ?? 'padrão',
     aplicacoes: urlsConfiguradas(),
+    bancos: bancosConfigurados(),
+    limpezaDeMassa: limpezaDeMassaAtiva() ? 'sim' : 'nao',
   },
 
   /**
@@ -233,6 +249,14 @@ export default defineConfig({
      */
     {
       ...apiProject,
+    },
+
+    /**
+     * Trilha de banco — sem browser. Só os cenários que usam as fixtures de banco exigem
+     * as variáveis `<PREFIXO>_DB_*` e a conexão (Diretrizes §13 e §16).
+     */
+    {
+      ...dbProject,
     },
 
     // {

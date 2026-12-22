@@ -1,6 +1,7 @@
 import { test as base } from 'playwright-bdd';
-import type { APIRequestContext, APIResponse } from '@playwright/test';
-import { credencial, urlDe, type Aplicacao } from '../../../config/ambiente';
+import { mergeTests, type APIRequestContext, type APIResponse, type TestInfo } from '@playwright/test';
+import { credencial, limpezaDeMassaAtiva, urlDe, type Aplicacao } from '../../../config/ambiente';
+import { testComBanco } from '../../../support/db/db-client';
 
 /**
  * Cabeçalho Authorization Bearer a partir de `<APP>_AUTH_TOKEN` (modelo de token
@@ -76,15 +77,86 @@ export type ApiState = {
   alteracoes?: Partial<Booking>;
   authToken?: string;
   authCredentials?: Credenciais;
+  /** IDs das reservas criadas por este cenário (no `Dado` ou no `Quando`), para a limpeza (Diretrizes §6). */
+  reservasCriadas: number[];
 };
 
+/** Registra uma reserva criada pelo cenário. Só o id devolvido pela API — nunca um id obtido por busca. */
+export function registrarReserva(apiState: ApiState, id: unknown): void {
+  if (typeof id === 'number' && id > 0 && !apiState.reservasCriadas.includes(id)) {
+    apiState.reservasCriadas.push(id);
+  }
+}
+
+/** ID de uma reserva criada, lido da resposta do `POST /booking` em JSON ou em XML. */
+export async function idDaReservaCriada(resposta: APIResponse): Promise<number | undefined> {
+  try {
+    const corpo = await resposta.text();
+    const id = corpo.match(/"bookingid"\s*:\s*(\d+)/)?.[1] ?? corpo.match(/<bookingid>(\d+)<\/bookingid>/)?.[1];
+    return id === undefined ? undefined : Number(id);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * `test` estendido com o fixture `apiState`. Toda `steps/api/**\/*.steps.ts`
- * deve chamar `createBdd(test)` com este `test` — não `createBdd()` puro —,
- * do mesmo jeito que `steps/hooks.ts` já faz para a trilha Web.
+ * Teardown da massa do cenário, conforme `LIMPEZA_MASSA` (Diretrizes §6): com `sim`,
+ * apaga as reservas registradas; com `nao`, mantém e lista no relatório. Falha ao
+ * apagar é anexada e não muda o resultado do cenário; credencial ausente é erro de
+ * configuração (§7) e falha com mensagem clara.
  */
-export const test = base.extend<{ apiState: ApiState }>({
-  apiState: async ({}, use) => {
-    await use({});
+async function limparReservas(
+  request: APIRequestContext,
+  ids: number[],
+  testInfo: TestInfo,
+): Promise<void> {
+  if (ids.length === 0) return;
+
+  if (!limpezaDeMassaAtiva()) {
+    await testInfo.attach('massa-mantida', {
+      body: JSON.stringify({ reservas: ids }, null, 2),
+      contentType: 'application/json',
+    });
+    return;
+  }
+
+  // Configuração fora do try: credencial ausente falha com mensagem clara (§7).
+  const autenticacao = basicAuthHeaders(credenciaisDeAcesso('reservas'));
+  const resultado = { apagadas: [] as number[], jaRemovidas: [] as number[], falhas: [] as { id: number; erro: string }[] };
+
+  for (const id of ids) {
+    try {
+      const resposta = await request.delete(urlDe('reservas', `booking/${id}`), { headers: autenticacao });
+      if (resposta.ok()) resultado.apagadas.push(id);
+      // A exclusão pode ter sido o próprio comportamento testado: o restful-booker responde 405 (ou 404) à reserva inexistente.
+      else if ([404, 405].includes(resposta.status())) resultado.jaRemovidas.push(id);
+      else resultado.falhas.push({ id, erro: `status ${resposta.status()}` });
+    } catch (erro) {
+      resultado.falhas.push({ id, erro: erro instanceof Error ? erro.message : String(erro) });
+    }
+  }
+
+  await testInfo.attach('limpeza-de-massa', {
+    body: JSON.stringify({ reservas: resultado }, null, 2),
+    contentType: 'application/json',
+  });
+}
+
+/**
+ * Fixture `apiState`: estado por cenário; ao fim de cada cenário, limpa ou mantém as
+ * reservas registradas (`limparReservas`).
+ */
+const testApi = base.extend<{ apiState: ApiState }>({
+  apiState: async ({ request }, use, testInfo) => {
+    const estado: ApiState = { reservasCriadas: [] };
+    await use(estado);
+    await limparReservas(request, estado.reservasCriadas, testInfo);
   },
 });
+
+/**
+ * `test` da trilha de API: `apiState` mais as fixtures de banco (`db`, `dbMassa`), que só
+ * são criadas quando um step as usa. Toda `steps/api/**\/*.steps.ts` deve chamar
+ * `createBdd(test)` com este `test` — não `createBdd()` puro.
+ */
+export const test = mergeTests(testApi, testComBanco);

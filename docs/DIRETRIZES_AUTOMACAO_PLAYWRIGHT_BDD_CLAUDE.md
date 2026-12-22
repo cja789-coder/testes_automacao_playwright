@@ -64,7 +64,7 @@ Cada cenário deve ser executável de forma independente, iniciar em estado conh
 
 Não compartilhe estado (página, contexto, dados) entre cenários.
 
-Realize limpeza de dados quando ela fizer parte da necessidade funcional ou técnica do cenário.
+A limpeza da massa criada pelo cenário é uma decisão de configuração, não do teste: `LIMPEZA_MASSA=sim|nao` (obrigatória, sem padrão: ausente, vazia ou inválida, a execução não começa), lida só por `limpezaDeMassaAtiva()` de `config/ambiente.ts` e válida para todas as trilhas (Web, API, banco). Todo cenário que cria massa registra o que criou numa fixture da trilha. No teardown, com `sim`, a fixture apaga essa massa (dependentes antes dos principais); com `nao`, mantém e anexa ao relatório a lista do que ficou. O step nunca decide nem executa a limpeza, e uma falha na limpeza é anexada ao relatório sem mudar o resultado do cenário. A limpeza que faz parte do próprio comportamento testado (por exemplo, um cenário de exclusão) é ação do `Quando`, não teardown, e não depende da configuração.
 
 ## 7. Dados e ambientes
 
@@ -101,6 +101,13 @@ Atribua tags (`@tag`) somente quando:
 - forem solicitadas pelo usuário.
 
 Na ausência de tag solicitada/informada, crie o cenário sem tags.
+
+Exceção — tags técnicas de banco de dados, atribuídas automaticamente na implementação, sem pedido. Elas servem para selecionar o que roda (`--grep`/`--grep-invert`), não para classificar o negócio. Nenhum cenário depende delas para rodar: a exigência de banco é verificada por cenário, na fixture (§13).
+
+- `@db`: todo cenário que acessa o banco de dados, de qualquer trilha (Web, API ou `db`), inclusive quando só lê. Permite rodar só os cenários que envolvem banco (`--grep @db`) ou deixá-los de fora (`--grep-invert @db`).
+- `@db-escrita`: reservada. Será atribuída automaticamente a todo cenário que grava no banco quando existir um ambiente com banco somente leitura. Até lá, não é usada.
+
+Essas tags são atribuídas no cenário (não na `Funcionalidade`), juntam-se às tags fornecidas ou solicitadas e não são incluídas nos planos de teste.
 
 ## 10. Padronização do código
 
@@ -148,9 +155,11 @@ playwright-bdd/Playwright tratam qualquer exceção não tratada em qualquer ste
 
 O `Dado` que prepara massa verifica primeiro se ela já existe e atende à condição; se não, cria (API, seed, fixture) quando houver canal para isso — se não houver, `testInfo.skip` (Regra 10), como na trilha Web deste projeto contra um catálogo de terceiros sem canal de criação de massa. Reutilizar o registro existente só é seguro quando o cenário apenas o lê; cenário que altera ou consome o registro (alterar, excluir) cria o seu, para não afetar outros cenários nem dados de terceiros. Verificar ou criar é preparação de contexto, não teste: não tem asserção própria, e a falha nessa preparação é `skipped`, nunca `throw`. A leitura de configuração (URL, credenciais — §7) fica fora do `try` da preparação: variável ausente é erro de configuração e falha com mensagem clara; só a falha de rede ou da aplicação é impedimento.
 
+**Impedimento de ambiente** é outra causa, distinta do impedimento de massa (Regra 10, que continua valendo para a massa). Ele ocorre quando um recurso de ambiente de que o cenário depende está indisponível ou não é o esperado: hoje, o banco de dados de um cenário `@db` com a conexão recusada ou `DATABASE()` diferente da política versionada. A verificação fica na fixture do recurso, ao ser criada, e alcança só os cenários que a usam; os demais não são afetados (§7). Não é defeito do produto, mas também não pode ficar `skipped`, porque uma execução toda bloqueada pareceria em ordem. O cenário termina `failed`, e a execução fica vermelha, com a anotação `impedimento-ambiente` e a mensagem iniciada por "Impedimento de ambiente:", sem credenciais. Ao reportar o resultado, esses cenários são contados à parte, como bloqueados por impedimento de ambiente, nunca como falha de comportamento. Se o recurso cair depois de verificado, vale o parágrafo anterior: no `Dado`, `skipped` com motivo; no `Então`, `failed`.
+
 ## 14. Planejamento de testes
 
-Planos de teste, quando solicitados, são produzidos pela Skill `playwright-test-planning` e gravados em `planos-de-teste/<web|api|hibrido>/<funcionalidade>.md` — versionados no repositório, sem detalhe técnico de implementação (seletores, endpoints, nomes de step).
+Planos de teste, quando solicitados, são produzidos pela Skill `playwright-test-planning` e gravados em `planos-de-teste/<web|api|db|hibrido>/<funcionalidade>.md` — versionados no repositório, sem detalhe técnico de implementação (seletores, endpoints, nomes de step).
 
 Um plano não substitui o cenário em `features/*.feature`/`features/api/**/*.feature`: ele antecede e alimenta a implementação, que segue as demais seções destas Diretrizes.
 
@@ -161,3 +170,13 @@ Quando for solicitado a alterar regras, diretrizes e outras instruções, garant
 Ao alterar uma regra, atualize sua fonte de verdade de forma coerente em todos os niveis de instruções.
 
 O arquivo destas Diretrizes mantém nome canônico sem versão; a versão vigente é registrada no conteúdo e no histórico do Git.
+
+## 16. Testes de banco de dados
+
+Testes de banco reaproveitam as seções acima. Esta seção cobre só o que é específico do banco; o procedimento fica na Skill `playwright-db-testing`.
+
+Os cenários só de banco (restrições, integridade, contrato do schema — sem UI e sem API) ficam em `features/db/**/*.feature` ↔ `steps/db/**/*.steps.ts`, no project `db` (`npx playwright test --project=db`). Os cenários híbridos (ação na UI ou na API, conferência ou massa no banco) ficam na trilha da ação.
+
+O acesso ao banco é feito só pelas fixtures `db` (leitura) e `dbMassa` (escrita) de `support/db/db-client.ts`, com `mysql2` — sem ORM nem query builder (§2). Elas não são automáticas: só o cenário cujos steps as usam exige as variáveis `<PREFIXO>_DB_*` e a conexão (§7); a indisponibilidade do banco é impedimento de ambiente (§13). A massa criada no banco segue a limpeza configurável do §6, e o cenário que acessa o banco recebe a tag `@db` (§9).
+
+A política dos bancos (ambientes, hosts, base e usuários esperados, tabelas com escrita) é versionada em `config/banco-politica.json`; credenciais e a chave de escrita ficam no `.env` do ambiente (§7). A escrita só ocorre com o usuário de teste sem privilégios de DDL, em ambiente e host liberados na política. A exploração do banco usa somente `scripts/db-consulta.mjs`, somente leitura por construção.

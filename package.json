@@ -18,6 +18,7 @@
     "@types/node": "^26.1.2",
     "cross-env": "^10.1.0",
     "dotenv": "^17.4.2",
+    "mysql2": "^3.27.0",
     "playwright-bdd": "^9.2.0"
   }
 }

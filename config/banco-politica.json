@@ -1,0 +1,26 @@
+{
+  "$comentario": "Política versionada dos bancos de dados testados (ESTRATEGIA_TESTES_BANCO_DE_DADOS.md §4.1). Não contém segredos: credenciais e a chave de escrita ficam no .env. Lida por config/banco.ts (testes) e pelos scripts/db-*.mjs.",
+  "ambientes": ["local", "dev", "hml", "ci"],
+  "aplicacoes": {
+    "produtos": {
+      "prefixo": "PRODUTOS",
+      "base": "toolshop",
+      "usuarioLeitura": "qa_leitura",
+      "usuarioEscrita": "qa_escrita",
+      "ambientesComEscrita": ["local", "dev", "ci"],
+      "hostsPermitidos": ["localhost", "127.0.0.1"],
+      "tabelasComEscrita": [
+        "brands",
+        "categories",
+        "contact_requests",
+        "contact_request_replies",
+        "favorites",
+        "invoices",
+        "invoice_items",
+        "product_images",
+        "products",
+        "users"
+      ]
+    }
+  }
+}

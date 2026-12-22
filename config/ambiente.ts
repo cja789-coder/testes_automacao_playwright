@@ -9,6 +9,7 @@ import dotenv from 'dotenv';
 const APLICACOES = {
   fourdevs: 'FOURDEVS',
   produtos: 'PRODUTOS',
+  produtosApi: 'PRODUTOS_API',
   reservas: 'RESERVAS',
 } as const;
 
@@ -62,6 +63,29 @@ export function credencial(
   nome: 'AUTH_USERNAME' | 'AUTH_PASSWORD' | 'AUTH_TOKEN',
 ): string {
   return requireEnv(`${APLICACOES[app]}_${nome}`);
+}
+
+/**
+ * Limpeza da massa criada pelos cenários, para todas as trilhas (Web, API, banco):
+ * `LIMPEZA_MASSA=sim|nao`, obrigatória, sem padrão (Diretrizes §6). Com `nao`, a
+ * massa é mantida e listada no relatório do cenário. Ausente, vazia ou inválida
+ * interrompe a execução (§7).
+ */
+export function limpezaDeMassaAtiva(): boolean {
+  const bruto = process.env.LIMPEZA_MASSA;
+  const valor = (bruto ?? '').trim().toLowerCase();
+  if (!valor) {
+    throw new Error(
+      `Variável de ambiente obrigatória "LIMPEZA_MASSA" não definida ou vazia (ambiente: ${AMBIENTE ?? 'padrão'}). ` +
+        `Informe "sim" (apaga a massa criada ao fim de cada cenário) ou "nao" (mantém a massa) em ` +
+        `${AMBIENTE ? `.env.${AMBIENTE}` : '.env'} (veja .env.example) ou no ambiente de execução.`,
+    );
+  }
+  if (valor === 'sim') return true;
+  if (valor === 'nao' || valor === 'não') return false;
+  throw new Error(
+    `Variável de ambiente "LIMPEZA_MASSA" com valor inválido "${bruto}" (ambiente: ${AMBIENTE ?? 'padrão'}). Use "sim" ou "nao".`,
+  );
 }
 
 /**

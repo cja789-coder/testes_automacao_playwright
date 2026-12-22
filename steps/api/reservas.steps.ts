@@ -5,6 +5,8 @@ import {
   basicAuthHeaders,
   credenciaisDeAcesso,
   gerarToken,
+  idDaReservaCriada,
+  registrarReserva,
   test,
   tokenCookieHeaders,
   type ApiState,
@@ -136,6 +138,7 @@ async function cadastrarReservaDoCenario(
   } catch {
     id = undefined;
   }
+  registrarReserva(apiState, id);
   testInfo.skip(
     typeof id !== 'number',
     'Não foi possível cadastrar a reserva usada como massa de teste — impedimento de execução, ' +
@@ -188,6 +191,9 @@ async function criarReserva(
       Accept: xmlNaResposta ? 'application/xml' : 'application/json',
     },
   });
+  // Registra qualquer reserva que a API tenha criado, inclusive a criada indevidamente
+  // num cenário negativo, para a limpeza do fim do cenário (Diretrizes §6).
+  registrarReserva(apiState, await idDaReservaCriada(apiState.response));
 }
 
 // ---------- Dado ----------

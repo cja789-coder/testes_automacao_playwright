@@ -56,7 +56,7 @@ Selecione somente a(s) técnica(s) pertinente(s) à característica do problema 
 
 1. Identificar a origem das regras de negócio (ver "Origem das regras de negócio"), pedindo esclarecimento se nenhuma estiver clara.
 2. Verificar reaproveitamento de um plano ou implementação já existente (ver "Reaproveitamento").
-3. Entender o escopo — objetivo, atores, entradas/saídas, fluxos, exceções, integrações — delimitando o que está dentro e fora, e classificar como Web, API ou Híbrido.
+3. Entender o escopo — objetivo, atores, entradas/saídas, fluxos, exceções, integrações — delimitando o que está dentro e fora, e classificar como Web, API, Banco ou Híbrido. Cenário que age pela UI/API e verifica no banco é Híbrido; Banco é só restrição/integridade/schema (Skill `playwright-db-testing`).
 4. Identificar requisitos, regras e riscos relevantes, relacionando requisito → regra → comportamento; o risco orienta a prioridade de cada caso.
 5. Selecionar a(s) técnica(s) de teste pertinente(s) ao problema (ver "Técnicas de teste").
 6. Derivar os casos de teste a partir dos comportamentos identificados e da técnica selecionada, aplicando os "Princípios" e a "Especificidade" (ver "Critérios de qualidade e rejeição").
@@ -64,7 +64,7 @@ Selecione somente a(s) técnica(s) pertinente(s) à característica do problema 
 8. Somente então, detalhar cada caso em BDD (Dado/Quando/Então).
 9. Montar o documento único (template abaixo), incluindo a Matriz de Rastreabilidade de Requisitos logo após os Cenários de Teste (ver "Matriz de Rastreabilidade de Requisitos") e registrando cada pendência na coluna "Observação/Pendência" do caso relacionado ou, quando não for específica a um critério/teste, na seção "Pendências" (ver "Observação/Pendência").
 10. Antes de gravar, conferir cenário a cenário que todos contêm `Dado`, `Quando` e `Então` — nenhum dos três é opcional (`CLAUDE.md`, Regra 6) — e corrigir qualquer cenário que não cumpra essa condição.
-11. Gravar o arquivo em `planos-de-teste/<web|api|hibrido>/<funcionalidade>.md`, com o nome da funcionalidade em snake_case, no mesmo padrão de nomenclatura já usado em `features/*.feature` e `features/api/**/*.feature` (ex.: `ferias`, `rescisao`).
+11. Gravar o arquivo em `planos-de-teste/<web|api|db|hibrido>/<funcionalidade>.md`, com o nome da funcionalidade em snake_case, no mesmo padrão de nomenclatura já usado em `features/*.feature` e `features/api/**/*.feature` (ex.: `ferias`, `rescisao`).
 12. Reportar ao usuário o arquivo criado, um resumo da cobertura e eventuais pendências registradas.
 
 ## Critérios de qualidade e rejeição
@@ -91,7 +91,7 @@ A coluna "Observação/Pendência", ao final dos Cenários de Teste, registra na
 ## Contexto
 - Origem das regras: <descrição fornecida | documento anexado | exploração realizada>
 - Aplicação/URL alvo: <quando aplicável>
-- Classificação: Web | API | Híbrido
+- Classificação: Web | API | Banco | Híbrido
 
 ## Cenários de Teste
 
@@ -121,6 +121,6 @@ Quando ...
 Então <o que falta ser definido pelo responsável para que o cenário possa ser criado>
 ```
 
-Escreva o BDD em pt-BR, com frases naturais e orientadas ao negócio, no mesmo estilo já usado nos arquivos `.feature` do projeto (`Dado`, `Quando`, `Então`, complementados por `E`/`Mas` quando melhorarem a leitura — ver Diretrizes §4). Todo cenário exige os três passos; quando não houver precondição de dado ou estado externo, expresse no `Dado` a premissa mínima real do caso (ex.: ausência de um registro, contexto ou intenção do ator) — nunca um `Dado` de preenchimento sem relação com o caso. Não inclua detalhe técnico de implementação (seletores, endpoints, nomes de step) — isso cabe à etapa de implementação. Não inclua tags (`@tag`) no plano — atribuí-las é decisão da etapa de implementação, apenas quando fornecidas ou solicitadas (Diretrizes §9). Não inclua a seção "Pendências" quando não houver nenhuma lacuna a registrar.
+Escreva o BDD em pt-BR, com frases naturais e orientadas ao negócio, no mesmo estilo já usado nos arquivos `.feature` do projeto (`Dado`, `Quando`, `Então`, complementados por `E`/`Mas` quando melhorarem a leitura — ver Diretrizes §4). Todo cenário exige os três passos; quando não houver precondição de dado ou estado externo, expresse no `Dado` a premissa mínima real do caso (ex.: ausência de um registro, contexto ou intenção do ator) — nunca um `Dado` de preenchimento sem relação com o caso. Não inclua detalhe técnico de implementação (seletores, endpoints, nomes de step) — isso cabe à etapa de implementação. Não inclua tags (`@tag`) no plano — atribuí-las é decisão da etapa de implementação, apenas quando fornecidas ou solicitadas, ou pela exceção das tags técnicas de banco (Diretrizes §9). Não inclua a seção "Pendências" quando não houver nenhuma lacuna a registrar.
 
 A Prioridade indica a ordem de execução recomendada, orientada por risco: **Alta** para o fluxo principal e regras críticas de negócio; **Média** para validações relevantes (obrigatoriedade, mensagens de erro); **Baixa** para casos secundários ou de menor probabilidade de ocorrência.
